@@ -8,7 +8,7 @@ import { generateQuiz } from "@/lib/ai/quiz-generator";
 import { quizSubmissionSchema } from "@/lib/validators";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ courseId: string }> },
 ) {
   const { userId: clerkId } = await auth();
@@ -25,26 +25,39 @@ export async function GET(
 
   const course = await getCourse(courseId);
 
-  if (!course || course.status !== "READY") {
+  if (!course || course.creatorId !== user.id || course.status !== "READY") {
     return NextResponse.json(
       { error: "Course not found or not ready" },
       { status: 404 },
     );
   }
 
-  // Check for existing quiz
-  const existingQuiz = await getCourseContentByType(courseId, "QUIZ");
+  const url = new URL(request.url);
+  const retake = url.searchParams.get("retake") === "true";
 
-  if (existingQuiz) {
-    return NextResponse.json(JSON.parse(existingQuiz.contentData as string));
+  // Check for existing quiz (skip if retake requested)
+  if (!retake) {
+    const existingQuiz = await getCourseContentByType(courseId, "QUIZ");
+    if (existingQuiz) {
+      try {
+        return NextResponse.json(JSON.parse(existingQuiz.contentData as string));
+      } catch {
+        // corrupted quiz data, regenerate below
+      }
+    }
   }
 
   // Generate quiz from section summaries
   const sections = await getCourseContentsByType(courseId, "TEXT");
 
-  const summaries = sections.map((s) => {
-    const data = JSON.parse(s.contentData as string);
-    return data.summary as string;
+  const summaries = sections.flatMap((s) => {
+    try {
+      const data = JSON.parse(s.contentData as string);
+      const summary = data.summary as string;
+      return summary ? [summary] : [];
+    } catch {
+      return [];
+    }
   });
 
   const quiz = await generateQuiz(course.title, summaries);
@@ -75,6 +88,11 @@ export async function POST(
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
+  const postCourse = await getCourse(courseId);
+  if (!postCourse || postCourse.creatorId !== user.id) {
+    return NextResponse.json({ error: "Course not found" }, { status: 404 });
+  }
+
   const body = await request.json();
   const parsed = quizSubmissionSchema.safeParse(body);
   if (!parsed.success) {
@@ -91,7 +109,12 @@ export async function POST(
     return NextResponse.json({ error: "Quiz not found" }, { status: 404 });
   }
 
-  const quiz = JSON.parse(quizContent.contentData as string);
+  let quiz: { questions: Array<{ correctIndex: number; explanation: string }> };
+  try {
+    quiz = JSON.parse(quizContent.contentData as string);
+  } catch {
+    return NextResponse.json({ error: "Invalid quiz data" }, { status: 500 });
+  }
   const { answers } = parsed.data;
 
   let correct = 0;

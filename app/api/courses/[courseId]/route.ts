@@ -22,13 +22,13 @@ export async function GET(
 
   const course = await getCourse(courseId);
 
-  if (!course) {
+  if (!course || course.creatorId !== user.id) {
     return NextResponse.json({ error: "Course not found" }, { status: 404 });
   }
 
   const contents = await getCourseContents(courseId);
 
-  return NextResponse.json({ ...course, contents, isCreator: course.creatorId === user.id });
+  return NextResponse.json({ ...course, contents });
 }
 
 export async function DELETE(

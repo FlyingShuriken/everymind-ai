@@ -49,9 +49,12 @@ export async function POST(
   await updateCourse(courseId, { status: "PROCESSING" });
 
   try {
-    const sources = JSON.parse(
-      course.sourceMaterials as string,
-    ) as Array<{ type: string; url?: string; text?: string }>;
+    let sources: Array<{ type: string; url?: string; text?: string }> = [];
+    try {
+      sources = JSON.parse(course.sourceMaterials as string);
+    } catch {
+      throw new Error("Invalid source materials data");
+    }
 
     const DOCX_MIME =
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

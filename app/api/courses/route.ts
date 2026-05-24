@@ -18,7 +18,10 @@ export async function GET() {
 
   const courses = await getCoursesByCreator(user.id);
 
-  return NextResponse.json(courses);
+  // Strip internal file URLs from response — clients don't need sourceMaterials
+  const sanitized = courses.map(({ sourceMaterials: _, ...rest }) => rest);
+
+  return NextResponse.json(sanitized);
 }
 
 export async function POST(request: Request) {

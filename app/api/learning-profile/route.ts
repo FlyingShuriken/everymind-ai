@@ -47,7 +47,7 @@ export async function POST(req: Request) {
 
   // Upsert user in case webhook hasn't fired yet
   const user = await upsertUserByClerkId(clerkId, {
-    create: { email: `${clerkId}@placeholder.com`, role },
+    create: { email: `${clerkId}@users.everymind.ai`, role },
     update: { role },
   });
 

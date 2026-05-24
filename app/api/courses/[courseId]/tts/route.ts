@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { getUserByClerkId } from "@/lib/db/users";
+import { getCourse } from "@/lib/db/courses";
 import { getCourseContent, updateCourseContent } from "@/lib/db/course-contents";
 import { generateSpeech } from "@/lib/ai/tts";
 
@@ -20,6 +21,11 @@ export async function POST(
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
+  const course = await getCourse(courseId);
+  if (!course || course.creatorId !== user.id) {
+    return NextResponse.json({ error: "Course not found" }, { status: 404 });
+  }
+
   const { contentId } = await request.json();
   if (!contentId) {
     return NextResponse.json(
@@ -35,13 +41,21 @@ export async function POST(
   }
 
   // Check if audio already cached
-  const metadata = JSON.parse((content.metadata as string) || "{}");
+  let metadata: Record<string, unknown> = {};
+  try {
+    metadata = JSON.parse((content.metadata as string) || "{}");
+  } catch { /* use empty metadata */ }
   if (metadata.audioUrl) {
     return NextResponse.json({ audioUrl: metadata.audioUrl });
   }
 
   // Generate TTS from content body
-  const contentData = JSON.parse(content.contentData as string);
+  let contentData: { body?: string; summary?: string } = {};
+  try {
+    contentData = JSON.parse(content.contentData as string);
+  } catch {
+    return NextResponse.json({ error: "Invalid content data" }, { status: 500 });
+  }
   const text = contentData.body || contentData.summary || "";
 
   if (!text) {

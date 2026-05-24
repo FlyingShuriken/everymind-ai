@@ -54,6 +54,7 @@ export async function POST(req: Request) {
       if (user) {
         await deleteUserCascade(user.id);
       }
+      // If user not found, deletion is already complete — respond OK (idempotent)
     }
   }
 

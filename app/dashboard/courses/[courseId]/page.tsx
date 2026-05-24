@@ -84,14 +84,19 @@ export default function CourseDetailPage() {
     fetchCourse();
   }, [fetchCourse]);
 
-  const loadQuiz = async () => {
+  const loadQuiz = async (retake = false) => {
     setLoadingQuiz(true);
     setShowQuiz(true);
     try {
-      const res = await fetch(`/api/courses/${courseId}/quiz`);
+      const url = retake
+        ? `/api/courses/${courseId}/quiz?retake=true`
+        : `/api/courses/${courseId}/quiz`;
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setQuiz(data);
+      } else {
+        setQuiz(null);
       }
     } catch {
       toast.error("Failed to load quiz. Please try again.");
@@ -159,24 +164,28 @@ export default function CourseDetailPage() {
 
   const cfg = STATUS_CONFIG[course.status] ?? STATUS_CONFIG.DRAFT;
 
-  // Derive key terms from the first text section
-  const firstTextSection =
-    textSections.length > 0
-      ? (() => {
-          try {
-            return JSON.parse(textSections[0].contentData) as {
-              title: string;
-              keyTerms?: { term: string; definition: string }[];
-            };
-          } catch {
-            return null;
+  // Collect key terms from all sections, deduplicated, up to 8
+  const keyTerms = (() => {
+    const seen = new Set<string>();
+    const terms: { term: string; definition: string }[] = [];
+    for (const c of textSections) {
+      try {
+        const data = JSON.parse(c.contentData) as {
+          keyTerms?: { term: string; definition: string }[];
+        };
+        for (const kt of data.keyTerms ?? []) {
+          if (!seen.has(kt.term.toLowerCase())) {
+            seen.add(kt.term.toLowerCase());
+            terms.push(kt);
           }
-        })()
-      : null;
-  const keyTerms = firstTextSection?.keyTerms?.slice(0, 3) ?? [];
+        }
+      } catch { /* skip */ }
+    }
+    return terms.slice(0, 8);
+  })();
 
-  // Section titles for TOC
-  const sectionTitles = textSections.slice(0, 5).map((c) => {
+  // Section titles for TOC — show all sections
+  const sectionTitles = textSections.map((c) => {
     try {
       return (JSON.parse(c.contentData) as { title: string }).title;
     } catch {
@@ -214,7 +223,7 @@ export default function CourseDetailPage() {
         </div>
         {course.status === "READY" && (
           <button
-            onClick={loadQuiz}
+            onClick={() => loadQuiz(false)}
             className="flex-shrink-0 rounded-full bg-[#1A1918] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-80"
           >
             Take quiz
@@ -232,7 +241,7 @@ export default function CourseDetailPage() {
             aria-valuenow={progressPercent}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label="Course progress"
+            aria-label={`Course progress: ${progressPercent}%`}
           >
             <div
               className="h-full rounded-full bg-[#3D8A5A] transition-all"
@@ -271,11 +280,18 @@ export default function CourseDetailPage() {
               <div className="mt-10 rounded-2xl bg-white p-6">
                 <h2 className="mb-4 text-lg font-bold text-[#1A1918]">Quiz</h2>
                 {loadingQuiz ? (
-                  <p aria-live="polite" className="text-sm text-[#9C9B99]">
-                    Generating quiz…
-                  </p>
+                  <div className="space-y-4" aria-live="polite" aria-busy="true">
+                    <div className="h-4 w-1/3 animate-pulse rounded-full bg-[#E5E4E1]" />
+                    <div className="h-24 w-full animate-pulse rounded-xl bg-[#F5F4F1]" />
+                    <div className="h-24 w-full animate-pulse rounded-xl bg-[#F5F4F1]" />
+                    <div className="h-24 w-full animate-pulse rounded-xl bg-[#F5F4F1]" />
+                  </div>
                 ) : quiz ? (
-                  <Quiz courseId={course.id} questions={quiz.questions} />
+                  <Quiz
+                    courseId={course.id}
+                    questions={quiz.questions}
+                    onRetake={() => loadQuiz(true)}
+                  />
                 ) : (
                   <p role="alert" className="text-sm text-red-600">
                     Failed to load quiz. Please try again later.
@@ -295,9 +311,15 @@ export default function CourseDetailPage() {
                 </p>
                 <div className="flex flex-col gap-1">
                   {sectionTitles.map((title, i) => (
-                    <div
+                    <button
                       key={i}
-                      className={`flex items-center gap-2.5 rounded-lg px-3 py-2 ${
+                      type="button"
+                      onClick={() => {
+                        document
+                          .getElementById(`section-${textSections[i].id}`)
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors hover:bg-[#F5F4F1] ${
                         i === 0 ? "bg-[#EBF7F0]" : ""
                       }`}
                     >
@@ -315,7 +337,7 @@ export default function CourseDetailPage() {
                       >
                         {title}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>

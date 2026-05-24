@@ -19,7 +19,8 @@ export function parseAIJson<T>(raw: string): T {
     try {
       return JSON.parse(fixed) as T;
     } catch (e) {
-      console.error("Failed to parse AI JSON. ", raw);
+      // Truncate raw output in logs to avoid leaking large model responses
+      console.error("Failed to parse AI JSON. Preview:", raw.slice(0, 500));
       throw e;
     }
   }

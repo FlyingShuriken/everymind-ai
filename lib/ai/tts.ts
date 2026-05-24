@@ -29,12 +29,19 @@ export async function generateSpeech(
   text: string,
   contentId: string,
 ): Promise<string> {
+  const MAX_CHARS = 8000;
+  const truncated = text.length > MAX_CHARS;
+  const inputText = truncated ? text.slice(0, MAX_CHARS) : text;
+  if (truncated) {
+    console.warn(`[tts] Text truncated from ${text.length} to ${MAX_CHARS} chars for contentId=${contentId}`);
+  }
+
   const response = await genai.models.generateContent({
     model: TTS_MODEL,
     contents: [
       {
         role: "user",
-        parts: [{ text: text.slice(0, 8000) }],
+        parts: [{ text: inputText }],
       },
     ],
     config: {

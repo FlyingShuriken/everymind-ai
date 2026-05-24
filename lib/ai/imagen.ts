@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { genai, IMAGEN_MODEL } from "./vertex";
 import { storagePut } from "@/lib/storage";
 
@@ -12,7 +13,7 @@ export async function generateSectionImages(
   sectionTitle: string,
   sectionBody: string,
   courseTitle: string,
-  sectionIndex: number,
+  _sectionIndex: number,
 ): Promise<SectionImage[]> {
   const prompt = `Educational illustration for a course section titled "${sectionTitle}" in the course "${courseTitle}".
 The illustration should visually represent the key concepts: ${sectionBody.slice(0, 500)}.
@@ -34,7 +35,8 @@ Style: clean, professional educational diagram with clear labels, high contrast,
     if (!imageData) continue;
 
     const buffer = Buffer.from(imageData, "base64");
-    const filename = `visual/section-${sectionIndex}-img-${i}.png`;
+    if (buffer.length === 0) continue;
+    const filename = `visual/${randomUUID()}.png`;
 
     const stored = await storagePut(filename, buffer, { contentType: "image/png" });
 

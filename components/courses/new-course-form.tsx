@@ -41,6 +41,7 @@ export function NewCourseForm({
   const [title, setTitle] = useState("");
   const [topic, setTopic] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<Record<string, "pending" | "uploading" | "done" | "error">>({});
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +79,11 @@ export function NewCourseForm({
       return;
     }
     setError(null);
-    setFiles((prev) => [...prev, ...valid]);
+    setFiles((prev) => {
+      const existingNames = new Set(prev.map((f) => f.name));
+      const deduped = valid.filter((f) => !existingNames.has(f.name));
+      return [...prev, ...deduped];
+    });
   }, []);
 
   const handleDrop = useCallback(
@@ -115,9 +120,13 @@ export function NewCourseForm({
 
     if (sourceType === "upload") {
       setUploading(true);
+      const initialProgress: Record<string, "pending" | "uploading" | "done" | "error"> = {};
+      files.forEach((f) => { initialProgress[f.name] = "pending"; });
+      setUploadProgress(initialProgress);
       try {
         fileUrls = [];
         for (const file of files) {
+          setUploadProgress((prev) => ({ ...prev, [file.name]: "uploading" }));
           const formData = new FormData();
           formData.append("file", file);
           const res = await fetch("/api/upload", {
@@ -125,11 +134,13 @@ export function NewCourseForm({
             body: formData,
           });
           if (!res.ok) {
-            const data = await res.json();
-            throw new Error(data.error || "Upload failed");
+            setUploadProgress((prev) => ({ ...prev, [file.name]: "error" }));
+            const data = await res.json().catch(() => ({}));
+            throw new Error((data as { error?: string }).error || "Upload failed");
           }
           const data = await res.json();
           fileUrls.push(data.url);
+          setUploadProgress((prev) => ({ ...prev, [file.name]: "done" }));
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Upload failed");
@@ -284,23 +295,48 @@ export function NewCourseForm({
                 />
               </div>
               {files.length > 0 && (
-                <ul className="flex flex-col gap-2">
-                  {files.map((file, i) => (
-                    <li
-                      key={`${file.name}-${i}`}
-                      className="flex items-center justify-between rounded-xl border border-[#E5E4E1] px-4 py-3 text-sm"
-                    >
-                      <span className="text-[#1A1918]">{file.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeFile(i)}
-                        className="text-[#9C9B99] hover:text-[#6D6C6A] transition-colors"
-                        aria-label={`Remove ${file.name}`}
+                <ul className="flex flex-col gap-2" aria-label="Files to upload">
+                  {files.map((file, i) => {
+                    const prog = uploadProgress[file.name];
+                    return (
+                      <li
+                        key={`${file.name}-${i}`}
+                        className="flex items-center justify-between rounded-xl border border-[#E5E4E1] px-4 py-3 text-sm"
                       >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {prog === "uploading" && (
+                            <svg className="h-3.5 w-3.5 animate-spin flex-shrink-0 text-[#3D8A5A]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                            </svg>
+                          )}
+                          {prog === "done" && (
+                            <svg className="h-3.5 w-3.5 flex-shrink-0 text-[#3D8A5A]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                          {prog === "error" && (
+                            <svg className="h-3.5 w-3.5 flex-shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          )}
+                          <span className={`truncate ${prog === "error" ? "text-red-500" : "text-[#1A1918]"}`}>
+                            {file.name}
+                          </span>
+                        </div>
+                        {!uploading && (
+                          <button
+                            type="button"
+                            onClick={() => removeFile(i)}
+                            className="ml-3 flex-shrink-0 text-[#9C9B99] hover:text-[#6D6C6A] transition-colors"
+                            aria-label={`Remove ${file.name}`}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -353,7 +389,11 @@ export function NewCourseForm({
             disabled={busy}
             className="mt-2 w-full rounded-full bg-[#3D8A5A] py-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           >
-            {busy ? "Creating…" : "Generate course"}
+            {uploading
+              ? `Uploading files (${Object.values(uploadProgress).filter((s) => s === "done").length}/${files.length})…`
+              : loading
+              ? "Creating course…"
+              : "Generate course"}
           </button>
         </div>
 

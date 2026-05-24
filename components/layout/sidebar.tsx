@@ -52,6 +52,7 @@ export function Sidebar({ userName, isTeacher }: SidebarProps) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-sm transition-colors",
                 active
@@ -82,6 +83,8 @@ export function Sidebar({ userName, isTeacher }: SidebarProps) {
         </div>
         <button
           onClick={() => signOut(() => router.push("/"))}
+          title="Sign out"
+          aria-label="Sign out of your account"
           className="flex items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-sm font-medium text-[#9C9B99] transition-colors hover:bg-[#F5F4F1] hover:text-[#6D6C6A]"
         >
           <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#D1D0CD]" />

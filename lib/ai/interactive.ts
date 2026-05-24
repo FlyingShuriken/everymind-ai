@@ -36,7 +36,7 @@ export async function generateInteractiveExercises(
             text: `Create 3 interactive exercises for the course section titled "${sectionTitle}".
 
 SECTION CONTENT:
-${sectionBody.slice(0, 2000)}
+${sectionBody.slice(0, 5000)}
 
 SECTION SUMMARY:
 ${sectionSummary}

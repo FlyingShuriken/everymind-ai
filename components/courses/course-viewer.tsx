@@ -120,7 +120,8 @@ export function CourseViewer({
             return (
               <article
                 key={content.id}
-                className="rounded-2xl bg-white"
+                id={`section-${content.id}`}
+                className="rounded-2xl bg-white scroll-mt-4"
               >
                 <details
                   onToggle={(e) => {

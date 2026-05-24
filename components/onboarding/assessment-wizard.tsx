@@ -166,13 +166,19 @@ export function AssessmentWizard() {
   return (
     <div className="w-full max-w-[600px] rounded-3xl bg-white p-12">
       {/* Step indicator */}
-      <div className="mb-8 flex items-center gap-2">
+      <div
+        className="mb-8 flex items-center gap-2"
+        aria-live="polite"
+        aria-atomic="true"
+        aria-describedby="step-subtitle"
+      >
         {Array.from({ length: totalSteps }).map((_, i) => (
           <div
             key={i}
             className={`h-1 w-6 rounded-full transition-colors ${
               i <= state.currentStep ? "bg-[#3D8A5A]" : "bg-[#E5E4E1]"
             }`}
+            aria-hidden="true"
           />
         ))}
         <span className="ml-2 text-xs font-medium text-[#9C9B99]">
@@ -188,7 +194,7 @@ export function AssessmentWizard() {
       >
         {STEP_LABELS[state.currentStep]}
       </h1>
-      <p className="mb-8 text-[15px] text-[#6D6C6A]">
+      <p id="step-subtitle" className="mb-8 text-[15px] text-[#6D6C6A]">
         {STEP_SUBTITLES[state.currentStep]}
       </p>
 

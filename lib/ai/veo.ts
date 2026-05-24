@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { genai, VEO_MODEL } from "./vertex";
 import { storagePut } from "@/lib/storage";
 
@@ -8,7 +9,7 @@ export async function generateSectionVideo(
   sectionTitle: string,
   sectionSummary: string,
   courseTitle: string,
-  sectionIndex: number,
+  _sectionIndex: number,
 ): Promise<string> {
   const prompt = `Create a short ${MAX_DURATION_SECONDS}-second educational explainer video for a course section titled "${sectionTitle}" from the course "${courseTitle}".
 The video should visually illustrate: ${sectionSummary.slice(0, 300)}.
@@ -24,15 +25,17 @@ Style: clear, professional educational animation. No talking head. Show concepts
     },
   });
 
-  // Poll until complete via operations.getVideosOperation (up to 5 minutes)
-  for (let attempt = 0; attempt < 60; attempt++) {
+  // Poll until complete via operations.getVideosOperation (up to ~7.5 minutes with backoff)
+  let delay = 5000;
+  for (let attempt = 0; attempt < 30; attempt++) {
     if (operation.done) break;
-    await new Promise((r) => setTimeout(r, 5000));
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(delay * 1.5, 30000); // exponential backoff, cap at 30s
     operation = await genai.operations.getVideosOperation({ operation });
   }
 
   if (!operation.done) {
-    throw new Error("Video generation timed out after 5 minutes");
+    throw new Error("Video generation timed out");
   }
 
   const videoBytes =
@@ -42,7 +45,10 @@ Style: clear, professional educational animation. No talking head. Show concepts
   }
 
   const buffer = Buffer.from(videoBytes, "base64");
-  const filename = `video/section-${sectionIndex}.mp4`;
+  if (buffer.length === 0) {
+    throw new Error("Video data is empty");
+  }
+  const filename = `video/${randomUUID()}.mp4`;
 
   const stored = await storagePut(filename, buffer, {
     contentType: "video/mp4",

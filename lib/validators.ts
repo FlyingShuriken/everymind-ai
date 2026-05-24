@@ -32,7 +32,7 @@ export const createCourseSchema = z.object({
   title: z.string().min(1, "Title is required").max(200),
   sourceType: z.enum(["upload", "topic"]),
   topic: z.string().max(2000).optional(),
-  fileUrls: z.array(z.string().min(1)).optional(),
+  fileUrls: z.array(z.string().url()).optional(),
   studentProfileId: z.string().min(1).optional(),
 });
 

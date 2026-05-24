@@ -29,7 +29,13 @@ export default async function DashboardPage() {
   const profile = await getLearningProfile(user.id);
   if (!profile?.completedAt) redirect("/onboarding");
 
-  const allCourses = await getCoursesByCreator(user.id).catch(() => []);
+  let allCourses: Awaited<ReturnType<typeof getCoursesByCreator>> = [];
+  let coursesError = false;
+  try {
+    allCourses = await getCoursesByCreator(user.id);
+  } catch {
+    coursesError = true;
+  }
   const courses = allCourses.filter((c) => c.status !== "ERROR");
   const recentCourses = courses.slice(0, 3);
   const continueCourse = courses.find((c) => c.status === "READY") ?? null;
@@ -51,7 +57,12 @@ export default async function DashboardPage() {
     <div className="px-14 py-12">
       {/* Top bar */}
       <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-[28px] font-bold text-[#1A1918]">{greeting}</h1>
+        <h1
+          className="text-[28px] font-bold text-[#1A1918]"
+          aria-label={greeting}
+        >
+          {greeting}
+        </h1>
         <Link
           href="/dashboard/courses/new"
           className="flex items-center gap-2 rounded-full bg-[#3D8A5A] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
@@ -137,6 +148,16 @@ export default async function DashboardPage() {
         </div>
       </div>
 
+      {/* Courses fetch error */}
+      {coursesError && (
+        <div role="alert" className="mb-8 rounded-2xl border border-red-200 bg-red-50 px-6 py-4">
+          <p className="text-sm font-semibold text-red-700">Could not load your courses</p>
+          <p className="mt-1 text-sm text-red-600">
+            There was a problem fetching your courses. Please refresh the page to try again.
+          </p>
+        </div>
+      )}
+
       {/* Recent Courses */}
       {recentCourses.length > 0 && (
         <div className="mb-8">
@@ -161,6 +182,7 @@ export default async function DashboardPage() {
                   className="flex flex-col gap-3 rounded-2xl bg-white p-6 transition-shadow hover:shadow-sm"
                 >
                   <span
+                    aria-label={`Status: ${cfg.label}`}
                     className={`w-fit rounded-full px-2.5 py-1 text-[11px] font-semibold ${cfg.bg} ${cfg.text}`}
                   >
                     {cfg.label}

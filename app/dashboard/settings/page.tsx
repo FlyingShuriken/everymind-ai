@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { DISABILITY_OPTIONS, PREFERENCE_OPTIONS, FONT_SIZE_OPTIONS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
@@ -105,16 +106,22 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
 
   async function fetchProfiles() {
-    const res = await fetch("/api/student-profiles");
-    if (res.ok) setProfiles(await res.json());
-    setLoading(false);
+    try {
+      const res = await fetch("/api/student-profiles");
+      if (res.ok) {
+        const data: StudentProfile[] = await res.json();
+        setProfiles(data);
+      }
+    } catch {
+      // silently handle
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
-    fetch("/api/student-profiles")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data: StudentProfile[]) => { setProfiles(data); setLoading(false); })
-      .catch(() => setLoading(false));
+    fetchProfiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function startCreate() {
@@ -174,6 +181,7 @@ export default function SettingsPage() {
 
     await fetchProfiles();
     cancelForm();
+    toast.success(editingId ? "Profile updated" : "Profile created");
     setSaving(false);
   }
 
@@ -333,15 +341,11 @@ export default function SettingsPage() {
                     { key: "screenReaderOptimized", label: "Screen reader optimized" },
                   ].map(({ key, label }) => (
                     <label key={key} className="flex cursor-pointer items-center gap-3">
-                      <div
-                        className={cn(
-                          "flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-colors",
-                          form.accessibilityNeeds[key as keyof typeof form.accessibilityNeeds]
-                            ? "border-[#3D8A5A] bg-[#3D8A5A]"
-                            : "border-[#D1D0CD] bg-white"
-                        )}
-                        onClick={() =>
-                          !saving &&
+                      <input
+                        type="checkbox"
+                        id={`accessibility-${key}`}
+                        checked={!!form.accessibilityNeeds[key as keyof typeof form.accessibilityNeeds]}
+                        onChange={() =>
                           setForm((f) => ({
                             ...f,
                             accessibilityNeeds: {
@@ -350,6 +354,17 @@ export default function SettingsPage() {
                             },
                           }))
                         }
+                        disabled={saving}
+                        className="sr-only"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          "flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-colors",
+                          form.accessibilityNeeds[key as keyof typeof form.accessibilityNeeds]
+                            ? "border-[#3D8A5A] bg-[#3D8A5A]"
+                            : "border-[#D1D0CD] bg-white"
+                        )}
                       >
                         {form.accessibilityNeeds[key as keyof typeof form.accessibilityNeeds] && (
                           <svg className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
@@ -368,7 +383,7 @@ export default function SettingsPage() {
             <div>
               <SectionLabel>Output Formats</SectionLabel>
               <p className="mb-3 text-xs text-[#9C9B99]">
-                Additional content formats generated alongside text.
+                Select which additional formats to generate. Visual adds AI illustrations, Video adds short explainer clips (takes longer), Interactive adds fill-in-blank and quiz exercises.
               </p>
               <div className="flex flex-wrap gap-2">
                 {OUTPUT_MODE_OPTIONS.map((option) => (
@@ -390,12 +405,20 @@ export default function SettingsPage() {
 
             {/* Default toggle */}
             <label className="flex cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                id="prof-isDefault"
+                checked={form.isDefault}
+                onChange={() => setForm((f) => ({ ...f, isDefault: !f.isDefault }))}
+                disabled={saving}
+                className="sr-only"
+              />
               <div
+                aria-hidden="true"
                 className={cn(
                   "flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-colors",
                   form.isDefault ? "border-[#3D8A5A] bg-[#3D8A5A]" : "border-[#D1D0CD] bg-white"
                 )}
-                onClick={() => !saving && setForm((f) => ({ ...f, isDefault: !f.isDefault }))}
               >
                 {form.isDefault && (
                   <svg className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
@@ -503,7 +526,7 @@ export default function SettingsPage() {
                     {profile.disabilities.length === 0 &&
                       profile.preferences.length === 0 &&
                       (profile.outputModes?.length ?? 0) === 0 && (
-                        <span className="text-xs text-[#C1C0BE]">No settings configured</span>
+                        <span className="text-xs text-[#C1C0BE]">General purpose profile</span>
                       )}
                   </div>
                 </div>

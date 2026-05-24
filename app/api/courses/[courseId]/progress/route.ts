@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { getUserByClerkId } from "@/lib/db/users";
+import { getCourse } from "@/lib/db/courses";
 import { getProgressForCourse, upsertProgress } from "@/lib/db/user-progress";
 import { z } from "zod";
 
@@ -24,6 +25,11 @@ export async function GET(
   const user = await getUserByClerkId(clerkId);
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
+  const course = await getCourse(courseId);
+  if (!course || course.creatorId !== user.id) {
+    return NextResponse.json({ error: "Course not found" }, { status: 404 });
   }
 
   const rows = await getProgressForCourse(user.id, courseId);
@@ -59,6 +65,11 @@ export async function POST(
   const user = await getUserByClerkId(clerkId);
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
+  const postCourse = await getCourse(courseId);
+  if (!postCourse || postCourse.creatorId !== user.id) {
+    return NextResponse.json({ error: "Course not found" }, { status: 404 });
   }
 
   const body = await request.json();

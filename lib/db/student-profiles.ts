@@ -63,6 +63,19 @@ export async function getStudentProfileByIdAndUser(
   return docToProfile(doc.id, data);
 }
 
+async function clearDefaultsForUser(userId: string): Promise<void> {
+  const snap = await db
+    .collection("studentProfiles")
+    .where("userId", "==", userId)
+    .where("isDefault", "==", true)
+    .get();
+  if (!snap.empty) {
+    const batch = db.batch();
+    snap.docs.forEach((d) => batch.update(d.ref, { isDefault: false }));
+    await batch.commit();
+  }
+}
+
 export async function getStudentProfiles(userId: string): Promise<StudentProfile[]> {
   const snap = await db
     .collection("studentProfiles")
@@ -91,17 +104,7 @@ export async function createStudentProfile(
   },
 ): Promise<StudentProfile> {
   if (data.isDefault) {
-    // Unset all existing defaults for this user
-    const snap = await db
-      .collection("studentProfiles")
-      .where("userId", "==", userId)
-      .where("isDefault", "==", true)
-      .get();
-    if (!snap.empty) {
-      const batch = db.batch();
-      snap.docs.forEach((d) => batch.update(d.ref, { isDefault: false }));
-      await batch.commit();
-    }
+    await clearDefaultsForUser(userId);
   }
 
   const docRef = await db.collection("studentProfiles").add({
@@ -142,16 +145,7 @@ export async function updateStudentProfile(
   if (!doc.exists || doc.data()!.userId !== userId) return null;
 
   if (data.isDefault) {
-    const snap = await db
-      .collection("studentProfiles")
-      .where("userId", "==", userId)
-      .where("isDefault", "==", true)
-      .get();
-    if (!snap.empty) {
-      const batch = db.batch();
-      snap.docs.forEach((d) => batch.update(d.ref, { isDefault: false }));
-      await batch.commit();
-    }
+    await clearDefaultsForUser(userId);
   }
 
   await doc.ref.update({ ...data, updatedAt: FieldValue.serverTimestamp() });

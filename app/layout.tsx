@@ -26,6 +26,12 @@ export default function RootLayout({
     <ClerkProvider>
       <html lang="en">
         <body className={`${inter.variable} font-[family-name:var(--font-inter)] antialiased`}>
+          <a
+            href="#main-content"
+            className="fixed left-0 top-0 z-[9999] -translate-y-full rounded-br-xl bg-[#3D8A5A] px-4 py-2 text-sm font-semibold text-white transition-transform focus:translate-y-0"
+          >
+            Skip to main content
+          </a>
           {children}
           <Toaster />
           {process.env.NODE_ENV !== "production" && <AxeDev />}
