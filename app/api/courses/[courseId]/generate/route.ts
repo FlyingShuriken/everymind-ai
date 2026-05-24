@@ -1,5 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+
+export const maxDuration = 300;
 import { getUserByClerkId } from "@/lib/db/users";
 import { getCourse, updateCourse } from "@/lib/db/courses";
 import { createCourseContent, updateCourseContent } from "@/lib/db/course-contents";
