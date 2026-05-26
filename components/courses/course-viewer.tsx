@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -14,6 +14,7 @@ interface SectionData {
   body: string;
   summary: string;
   keyTerms: { term: string; definition: string }[];
+  audioDescription?: string;
 }
 
 interface ContentItem {
@@ -28,15 +29,17 @@ interface CourseViewerProps {
   contents: ContentItem[];
   progress?: Record<string, { completed: boolean }>;
   onSectionComplete?: (contentId: string) => void;
+  learnerDisabilities?: string[];
 }
 
-type Tab = "text" | "visual" | "video" | "interactive";
+type Tab = "text" | "visual" | "video" | "interactive" | "diagrams";
 
 const TAB_LABELS: Record<Tab, string> = {
   text: "Text",
   visual: "Visual",
   video: "Video",
   interactive: "Interactive",
+  diagrams: "Diagrams",
 };
 
 function stripMarkdown(md: string): string {
@@ -48,25 +51,166 @@ function stripMarkdown(md: string): string {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
 }
 
+let mermaidInitialized = false;
+async function getMermaid() {
+  const mod = await import("mermaid");
+  const mermaid = mod.default;
+  if (!mermaidInitialized) {
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: "default",
+      securityLevel: "strict",
+    });
+    mermaidInitialized = true;
+  }
+  return mermaid;
+}
+
+function MermaidDiagram({
+  source,
+  caption,
+}: {
+  source: string;
+  caption?: string;
+}) {
+  const reactId = useId();
+  const safeId = `mermaid-${reactId.replace(/[^a-zA-Z0-9]/g, "")}`;
+  const [svg, setSvg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    (async () => {
+      try {
+        const mermaid = await getMermaid();
+        const { svg } = await mermaid.render(safeId, source);
+        if (mountedRef.current) setSvg(svg);
+      } catch (e) {
+        if (mountedRef.current) {
+          setError(e instanceof Error ? e.message : "Render failed");
+        }
+      }
+    })();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [source, safeId]);
+
+  if (error) {
+    return (
+      <div
+        role="img"
+        aria-label={caption ? `Diagram: ${caption}` : "Mermaid diagram (render failed)"}
+        className="my-4 rounded-xl border border-[#E5E4E1] bg-[#F5F4F1] p-4"
+      >
+        <p className="mb-2 text-xs font-semibold text-[#9C9B99]">
+          Diagram could not render
+        </p>
+        <pre className="overflow-x-auto whitespace-pre-wrap text-xs text-[#3D3C3A]">
+          {source}
+        </pre>
+      </div>
+    );
+  }
+
+  return (
+    <figure
+      className="my-4 overflow-x-auto rounded-xl border border-[#E5E4E1] bg-white p-4"
+      role="img"
+      aria-label={caption ? `Diagram: ${caption}` : "Mermaid diagram"}
+    >
+      {svg ? (
+        <div
+          className="mermaid-diagram flex justify-center"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      ) : (
+        <p className="text-xs text-[#9C9B99]">Rendering diagram…</p>
+      )}
+      {caption && (
+        <figcaption className="mt-2 text-center text-xs text-[#6D6C6A]">
+          {caption}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+function safeParse<T>(s: string, fallback: T): T {
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export function CourseViewer({
   courseId,
   contents,
   progress = {},
   onSectionComplete,
+  learnerDisabilities,
 }: CourseViewerProps) {
+  const disabilities = (learnerDisabilities || []).map((d) => d.toLowerCase());
+  const isBlindOrLowVision =
+    disabilities.includes("blind") || disabilities.includes("low-vision");
+
   const textSections = contents.filter((c) => c.contentType === "TEXT");
   const visualContents = contents.filter((c) => c.contentType === "VISUAL");
   const videoContents = contents.filter((c) => c.contentType === "VIDEO");
   const interactiveContents = contents.filter(
     (c) => c.contentType === "INTERACTIVE"
   );
+  const diagramContents = contents.filter(
+    (c) => c.contentType === "DIAGRAM"
+  );
 
   const availableTabs: Tab[] = ["text"];
-  if (visualContents.length > 0) availableTabs.push("visual");
+  if (visualContents.length > 0 && !isBlindOrLowVision)
+    availableTabs.push("visual");
   if (videoContents.length > 0) availableTabs.push("video");
+  if (diagramContents.length > 0 && !isBlindOrLowVision)
+    availableTabs.push("diagrams");
   if (interactiveContents.length > 0) availableTabs.push("interactive");
 
   const [activeTab, setActiveTab] = useState<Tab>("text");
+
+  useEffect(() => {
+    if (!availableTabs.includes(activeTab)) {
+      setActiveTab("text");
+    }
+  }, [availableTabs, activeTab]);
+
+  // Group diagrams by sectionIndex
+  const diagramsBySection = new Map<
+    number,
+    Array<{
+      id: string;
+      kind: string;
+      source: string;
+      caption?: string;
+      sectionIndex: number;
+    }>
+  >();
+  for (const d of diagramContents) {
+    const parsed = safeParse<{
+      kind?: string;
+      source?: string;
+      caption?: string;
+      sectionIndex?: number;
+    }>(d.contentData, {});
+    const idx = parsed.sectionIndex ?? 0;
+    const list = diagramsBySection.get(idx) ?? [];
+    list.push({
+      id: d.id,
+      kind: parsed.kind ?? "mermaid",
+      source: parsed.source ?? "",
+      caption: parsed.caption,
+      sectionIndex: idx,
+    });
+    diagramsBySection.set(idx, list);
+  }
 
   return (
     <div>
@@ -113,8 +257,16 @@ export function CourseViewer({
       >
         <div className="flex flex-col gap-4">
           {textSections.map((content) => {
-            const data: SectionData = JSON.parse(content.contentData);
-            const metadata = JSON.parse(content.metadata || "{}");
+            const data = safeParse<SectionData>(content.contentData, {
+              title: "Untitled",
+              body: "",
+              summary: "",
+              keyTerms: [],
+            });
+            const metadata = safeParse<{ audioUrl?: string }>(
+              content.metadata || "{}",
+              {}
+            );
             const isCompleted = progress[content.id]?.completed ?? false;
 
             return (
@@ -154,10 +306,52 @@ export function CourseViewer({
                       <ReactMarkdown
                         remarkPlugins={[remarkMath]}
                         rehypePlugins={[rehypeKatex]}
+                        components={{
+                          code(props) {
+                            const { className, children, ...rest } = props as {
+                              className?: string;
+                              children?: React.ReactNode;
+                            };
+                            const match = /language-(\w+)/.exec(className || "");
+                            const lang = match?.[1];
+                            const text = String(children ?? "").replace(
+                              /\n$/,
+                              ""
+                            );
+                            if (lang === "mermaid") {
+                              return <MermaidDiagram source={text} />;
+                            }
+                            return (
+                              <code className={className} {...rest}>
+                                {children}
+                              </code>
+                            );
+                          },
+                        }}
                       >
                         {data.body}
                       </ReactMarkdown>
                     </div>
+
+                    {data.audioDescription && (
+                      <div
+                        className="mt-4 flex items-start gap-3 rounded-xl border border-[#E5E4E1] bg-[#F5F4F1] px-4 py-3"
+                        role="note"
+                        aria-label="Audio description"
+                      >
+                        <span aria-hidden="true" className="text-lg">
+                          🔊
+                        </span>
+                        <div>
+                          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#9C9B99]">
+                            Audio description
+                          </h3>
+                          <p className="text-sm text-[#3D3C3A]">
+                            {data.audioDescription}
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {data.keyTerms?.length > 0 && (
                       <details className="mt-4 rounded-xl border border-[#E5E4E1]">
@@ -203,7 +397,7 @@ export function CourseViewer({
       </div>
 
       {/* Visual tab */}
-      {visualContents.length > 0 && (
+      {visualContents.length > 0 && !isBlindOrLowVision && (
         <div
           id="tab-panel-visual"
           role="tabpanel"
@@ -212,7 +406,7 @@ export function CourseViewer({
         >
           <div className="flex flex-col gap-6">
             {visualContents.map((content) => {
-              const data = JSON.parse(content.contentData) as {
+              const data = safeParse<{
                 images: Array<{
                   url: string;
                   caption: string;
@@ -220,7 +414,7 @@ export function CourseViewer({
                   sectionTitle: string;
                 }>;
                 sectionTitle: string;
-              };
+              }>(content.contentData, { images: [], sectionTitle: "" });
               return (
                 <section key={content.id} className="rounded-2xl bg-white p-6">
                   <h3 className="mb-4 text-base font-semibold text-[#1A1918]">
@@ -247,10 +441,14 @@ export function CourseViewer({
         >
           <div className="flex flex-col gap-6">
             {videoContents.map((content) => {
-              const data = JSON.parse(content.contentData) as {
+              const data = safeParse<{
                 videoUrl: string;
                 sectionTitle: string;
-              };
+              }>(content.contentData, { videoUrl: "", sectionTitle: "" });
+              const meta = safeParse<{ captions?: string }>(
+                content.metadata || "{}",
+                {}
+              );
               return (
                 <section key={content.id} className="rounded-2xl bg-white p-6">
                   <h3 className="mb-4 text-base font-semibold text-[#1A1918]">
@@ -259,10 +457,72 @@ export function CourseViewer({
                   <VideoPlayer
                     videoUrl={data.videoUrl}
                     sectionTitle={data.sectionTitle}
+                    captions={meta.captions}
                   />
                 </section>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Diagrams tab */}
+      {diagramContents.length > 0 && !isBlindOrLowVision && (
+        <div
+          id="tab-panel-diagrams"
+          role="tabpanel"
+          aria-label="Diagrams"
+          hidden={activeTab !== "diagrams"}
+        >
+          <div className="flex flex-col gap-6">
+            {Array.from(diagramsBySection.entries())
+              .sort(([a], [b]) => a - b)
+              .map(([sectionIndex, items]) => (
+                <section
+                  key={sectionIndex}
+                  className="rounded-2xl bg-white p-6"
+                >
+                  <h3 className="mb-4 text-base font-semibold text-[#1A1918]">
+                    Section {sectionIndex + 1}
+                  </h3>
+                  <div className="flex flex-col gap-4">
+                    {items.map((d) => {
+                      if (d.kind === "manim") {
+                        return (
+                          <div
+                            key={d.id}
+                            className="rounded-xl border border-[#E5E4E1] bg-[#F5F4F1] p-4"
+                          >
+                            <p className="mb-2 text-sm font-semibold text-[#1A1918]">
+                              Animation (Manim) — rendering coming soon
+                            </p>
+                            {d.caption && (
+                              <p className="mb-2 text-sm text-[#6D6C6A]">
+                                {d.caption}
+                              </p>
+                            )}
+                            <details>
+                              <summary className="cursor-pointer text-xs font-semibold text-[#3D8A5A]">
+                                View code
+                              </summary>
+                              <pre className="mt-2 overflow-x-auto rounded-lg bg-white p-3 text-xs text-[#3D3C3A]">
+                                {d.source}
+                              </pre>
+                            </details>
+                          </div>
+                        );
+                      }
+                      return (
+                        <MermaidDiagram
+                          key={d.id}
+                          source={d.source}
+                          caption={d.caption}
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
           </div>
         </div>
       )}
@@ -277,7 +537,7 @@ export function CourseViewer({
         >
           <div className="flex flex-col gap-6">
             {interactiveContents.map((content) => {
-              const data = JSON.parse(content.contentData) as {
+              const data = safeParse<{
                 sectionTitle: string;
                 exercises: Array<{
                   type: "fill-in-blank" | "multiple-choice" | "short-answer";
@@ -288,7 +548,7 @@ export function CourseViewer({
                   hint?: string;
                   explanation: string;
                 }>;
-              };
+              }>(content.contentData, { sectionTitle: "", exercises: [] });
               return (
                 <section key={content.id} className="rounded-2xl bg-white p-6">
                   <h3 className="mb-4 text-base font-semibold text-[#1A1918]">
