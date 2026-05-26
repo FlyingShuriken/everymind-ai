@@ -1,7 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-
-export const maxDuration = 300;
 import { getUserByClerkId } from "@/lib/db/users";
 import { getCourse, updateCourse } from "@/lib/db/courses";
 import { createCourseContent, updateCourseContent } from "@/lib/db/course-contents";
@@ -14,6 +12,8 @@ import { generateSectionVideo } from "@/lib/ai/veo";
 import { generateInteractiveExercises } from "@/lib/ai/interactive";
 import { extractContent, extractPageChunks } from "@/lib/documents/extract";
 import { storageGet } from "@/lib/storage";
+
+export const maxDuration = 300;
 
 export async function POST(
   _request: Request,
