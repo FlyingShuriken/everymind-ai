@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 interface VideoPlayerProps {
   videoUrl: string;
@@ -13,22 +13,23 @@ export function VideoPlayer({
   sectionTitle,
   captions,
 }: VideoPlayerProps) {
+  const captionSource = captions?.trim() || null;
   const [trackUrl, setTrackUrl] = useState<string | null>(null);
 
-  const captionBlobSource = useMemo(() => captions?.trim() || null, [captions]);
-
+  // Captions need a Blob URL with managed cleanup — setState in effect is intentional here.
   useEffect(() => {
-    if (!captionBlobSource) {
+    if (!captionSource) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTrackUrl(null);
       return;
     }
-    const blob = new Blob([captionBlobSource], { type: "text/vtt" });
+    const blob = new Blob([captionSource], { type: "text/vtt" });
     const url = URL.createObjectURL(blob);
     setTrackUrl(url);
     return () => {
       URL.revokeObjectURL(url);
     };
-  }, [captionBlobSource]);
+  }, [captionSource]);
 
   return (
     <section aria-label={`Video for ${sectionTitle}`} className="space-y-2">

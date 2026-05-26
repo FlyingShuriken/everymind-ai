@@ -178,6 +178,7 @@ export function CourseViewer({
 
   useEffect(() => {
     if (!availableTabs.includes(activeTab)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab("text");
     }
   }, [availableTabs, activeTab]);
