@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { CourseViewer } from "@/components/courses/course-viewer";
 import { GenerationStatus } from "@/components/courses/generation-status";
 import { Quiz } from "@/components/courses/quiz";
+import { TutorChat } from "@/components/courses/tutor-chat";
 
 interface Course {
   id: string;
@@ -56,6 +57,7 @@ export default function CourseDetailPage() {
   const [showQuiz, setShowQuiz] = useState(false);
   const [progress, setProgress] = useState<ProgressMap>({});
   const [deleting, setDeleting] = useState(false);
+  const [tutorOpen, setTutorOpen] = useState(false);
 
   const fetchCourse = useCallback(async () => {
     try {
@@ -247,12 +249,34 @@ export default function CourseDetailPage() {
           </div>
         </div>
         {course.status === "READY" && (
-          <button
-            onClick={() => loadQuiz(false)}
-            className="flex-shrink-0 rounded-full bg-[#1A1918] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-80"
-          >
-            Take quiz
-          </button>
+          <div className="flex flex-shrink-0 items-center gap-2">
+            <button
+              onClick={() => setTutorOpen(true)}
+              className="flex items-center gap-2 rounded-full bg-[#EBF7F0] px-5 py-2.5 text-sm font-semibold text-[#3D8A5A] transition-opacity hover:opacity-80"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7l-3 2.5V12H4a2 2 0 0 1-2-2V4z"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Ask tutor
+            </button>
+            <button
+              onClick={() => loadQuiz(false)}
+              className="rounded-full bg-[#1A1918] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-80"
+            >
+              Take quiz
+            </button>
+          </div>
         )}
       </div>
 
@@ -431,6 +455,14 @@ export default function CourseDetailPage() {
             )}
           </aside>
         </div>
+      )}
+
+      {tutorOpen && course.status === "READY" && (
+        <TutorChat
+          courseId={course.id}
+          courseTitle={course.title}
+          onClose={() => setTutorOpen(false)}
+        />
       )}
     </div>
   );
