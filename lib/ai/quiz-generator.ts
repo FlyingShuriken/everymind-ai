@@ -25,8 +25,11 @@ function buildQuizInstructions(profile: StudentProfileInput): string {
     "hard-of-hearing": "Do not ask about audio. Focus on text and visual concepts.",
     blind: "Do not ask about diagrams or visual descriptions. Focus on conceptual understanding.",
     "low-vision": "Do not reference visual-only information. Focus on concepts and text.",
+    autism: "Be literal and explicit. Avoid idioms, metaphors, or figurative language in question text.",
     "autism-spectrum": "Be literal and explicit. Avoid idioms, metaphors, or figurative language.",
+    cognitive: "Use simple vocabulary. One concrete concept per question. Offer clear, distinct answer choices.",
     "cognitive-disability": "Use simple vocabulary. One concrete concept per question. Offer clear, distinct answer choices.",
+    motor: "Phrase all questions so they require no physical action to answer. Avoid 'draw', 'write out', or 'point to'.",
   };
   const lines: string[] = [];
   for (const d of profile.disabilities) {

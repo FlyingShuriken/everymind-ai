@@ -34,8 +34,11 @@ function buildInteractiveInstructions(profile: StudentProfileInput): string {
     "hard-of-hearing": "Do not reference audio. Focus on text and visual concepts.",
     blind: "Do not reference diagrams or visual descriptions. Focus on conceptual understanding.",
     "low-vision": "Do not reference visual-only information. Focus on concepts and text.",
+    autism: "Be literal and explicit. Avoid idioms, metaphors, or figurative language in all prompts.",
     "autism-spectrum": "Be literal and explicit. Avoid idioms, metaphors, or figurative language.",
+    cognitive: "Use simple vocabulary. One concrete concept per exercise. Offer clear, distinct answer choices.",
     "cognitive-disability": "Use simple vocabulary. One concrete concept per exercise. Offer clear, distinct answer choices.",
+    motor: "Frame all exercises as reading, thinking, or selecting tasks. Avoid 'write', 'draw', or 'trace' instructions.",
   };
   const lines: string[] = [];
   for (const d of profile.disabilities) {
