@@ -2,16 +2,23 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { getUserByClerkId } from "@/lib/db/users";
 import { getCourse, updateCourse } from "@/lib/db/courses";
-import { createCourseContent, updateCourseContent } from "@/lib/db/course-contents";
+import {
+  createCourseContent,
+  updateCourseContent,
+} from "@/lib/db/course-contents";
 import { getStudentProfile } from "@/lib/db/student-profiles";
-import { generateCourse, type CourseInput, withConcurrency } from "@/lib/ai/course-generator";
-import { generateQuiz } from "@/lib/ai/quiz-generator";
+import { produceLearningExperience } from "@/lib/ai/studio";
+import type { LearnerProfile, RenderedVisual } from "@/lib/ai/studio";
+import { summarizeSources } from "@/lib/ai/studio/summarize-sources";
+import { withConcurrency } from "@/lib/ai/studio/utils";
 import { generateSpeech } from "@/lib/ai/tts";
 import { generateSectionImages } from "@/lib/ai/imagen";
 import { generateSectionVideo } from "@/lib/ai/veo";
-import { generateInteractiveExercises } from "@/lib/ai/interactive";
+import { generateCaptions } from "@/lib/ai/captions";
 import { extractContent, extractPageChunks } from "@/lib/documents/extract";
 import { storageGet } from "@/lib/storage";
+
+export const maxDuration = 300;
 
 export async function POST(
   _request: Request,
@@ -30,7 +37,6 @@ export async function POST(
   }
 
   const course = await getCourse(courseId);
-
   if (!course || course.creatorId !== user.id) {
     return NextResponse.json({ error: "Course not found" }, { status: 404 });
   }
@@ -49,9 +55,11 @@ export async function POST(
   await updateCourse(courseId, { status: "PROCESSING" });
 
   try {
-    const sources = JSON.parse(
-      course.sourceMaterials as string,
-    ) as Array<{ type: string; url?: string; text?: string }>;
+    const sources = JSON.parse(course.sourceMaterials as string) as Array<{
+      type: string;
+      url?: string;
+      text?: string;
+    }>;
 
     const DOCX_MIME =
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -60,17 +68,18 @@ export async function POST(
     const fileSources = sources.filter((s) => s.type === "file" && s.url);
     const textSources = sources.filter((s) => s.type === "topic");
 
-    // Extract all files in parallel
     const fileInputs = await Promise.all(
       fileSources.map(async (source) => {
         const buffer = await storageGet(source.url!);
         const mimeType = source.url!.endsWith(".docx") ? DOCX_MIME : PDF_MIME;
         if (mimeType === PDF_MIME) {
-          return { type: "pdf" as const, chunks: await extractPageChunks(buffer) };
-        } else {
-          const extracted = await extractContent(buffer, mimeType);
-          return { type: "text" as const, text: extracted.text ?? "" };
+          return {
+            type: "pdf" as const,
+            chunks: await extractPageChunks(buffer),
+          };
         }
+        const extracted = await extractContent(buffer, mimeType);
+        return { type: "text" as const, text: extracted.text ?? "" };
       }),
     );
 
@@ -83,55 +92,126 @@ export async function POST(
       ...fileInputs.filter((f) => f.type === "text").map((f) => f.text!),
     ].filter(Boolean);
 
-    const input: CourseInput = {
-      filePdfs: filePdfs.length ? filePdfs : undefined,
-      text: textParts.length ? textParts.join("\n\n") : undefined,
-      studentProfile: studentProfile
-        ? {
-            disabilities: studentProfile.disabilities as string[],
-            preferences: studentProfile.preferences as string[],
-            accessibilityNeeds: studentProfile.accessibilityNeeds as {
-              fontSize: string;
-              highContrast: boolean;
-              reducedMotion: boolean;
-              screenReaderOptimized: boolean;
-            },
-          }
-        : undefined,
-    };
-
-    if (!input.text?.trim() && !input.filePdfs?.length) {
+    if (!textParts.length && !filePdfs.length) {
       throw new Error("No content could be extracted from source materials");
     }
 
-    const { outline, sections } = await generateCourse(input);
+    // Pass 1: summarize sources into grounding strings
+    const sourceSummaries = await summarizeSources({
+      filePdfs: filePdfs.length ? filePdfs : undefined,
+      text: textParts.length ? textParts.join("\n\n") : undefined,
+    });
+
+    const learnerProfile: LearnerProfile = studentProfile
+      ? {
+          disabilities: studentProfile.disabilities as string[],
+          preferences: studentProfile.preferences as string[],
+          accessibilityNeeds: studentProfile.accessibilityNeeds as {
+            fontSize: string;
+            highContrast: boolean;
+            reducedMotion: boolean;
+            screenReaderOptimized: boolean;
+          },
+        }
+      : {
+          disabilities: [],
+          preferences: [],
+          accessibilityNeeds: {
+            fontSize: "default",
+            highContrast: false,
+            reducedMotion: false,
+            screenReaderOptimized: false,
+          },
+        };
+
+    // Run the multi-agent studio
+    const studio = await produceLearningExperience({
+      sources: sourceSummaries,
+      profile: learnerProfile,
+    });
+
+    const { outline, sections, quiz, exercises, qualityReport } = studio;
 
     await updateCourse(courseId, {
       title: outline.title,
       description: outline.description,
     });
 
-    // Save text sections and collect their IDs
+    // Save TEXT sections
     const textContentIds: string[] = [];
     for (let i = 0; i < sections.length; i++) {
+      const final = sections[i];
+      const contentData = {
+        title: final.draft.title,
+        body: final.draft.body,
+        summary: final.draft.summary,
+        keyTerms: final.draft.keyTerms,
+        ...(final.audioDescription
+          ? { audioDescription: final.audioDescription }
+          : {}),
+      };
+      const metadata = {
+        outlineSection: final.outline,
+        domain: final.draft.domain,
+        qualityScore: final.qualityScore,
+        revisions: final.revisions,
+        ...(final.audioDescription
+          ? { audioDescription: final.audioDescription }
+          : {}),
+      };
       const content = await createCourseContent(courseId, {
         contentType: "TEXT",
-        contentData: JSON.stringify(sections[i]),
-        metadata: JSON.stringify({
-          outlineSection: outline.sections[i],
-        }),
+        contentData: JSON.stringify(contentData),
+        metadata: JSON.stringify(metadata),
         orderIndex: i,
       });
       textContentIds.push(content.id);
     }
 
-    // Generate quiz
+    // Save DIAGRAM / MANIM visuals as their own content rows
+    const diagramTask = async () => {
+      for (let i = 0; i < sections.length; i++) {
+        for (const visual of sections[i].visuals) {
+          try {
+            if (visual.spec.kind === "mermaid" && visual.source) {
+              await createCourseContent(courseId, {
+                contentType: "DIAGRAM",
+                contentData: JSON.stringify({
+                  kind: "mermaid",
+                  source: visual.source,
+                  caption: visual.spec.caption ?? visual.spec.concept,
+                  sectionIndex: i,
+                }),
+                metadata: JSON.stringify({ sectionIndex: i }),
+                orderIndex: i,
+              });
+            } else if (visual.spec.kind === "manim" && visual.source) {
+              await createCourseContent(courseId, {
+                contentType: "MANIM",
+                contentData: JSON.stringify({
+                  kind: "manim",
+                  code: visual.source,
+                  caption: visual.spec.caption ?? visual.spec.concept,
+                  sectionIndex: i,
+                  renderStatus: visual.renderStatus ?? "code-only",
+                }),
+                metadata: JSON.stringify({ sectionIndex: i }),
+                orderIndex: i,
+              });
+            }
+          } catch (err) {
+            console.error(
+              `[generate] Diagram persist failed for section ${i}:`,
+              err,
+            );
+          }
+        }
+      }
+    };
+
+    // Save QUIZ
     const quizTask = async () => {
       try {
-        const quiz = await generateQuiz(
-          outline.title,
-          sections.map((s) => s.summary),
-        );
         await createCourseContent(courseId, {
           contentType: "QUIZ",
           contentData: JSON.stringify(quiz),
@@ -139,23 +219,29 @@ export async function POST(
           orderIndex: sections.length,
         });
       } catch (err) {
-        console.error("[generate] Quiz generation failed:", err);
+        console.error("[generate] Quiz persist failed:", err);
       }
     };
 
-    // Generate per-section TTS narration
+    // Per-section TTS
     const ttsTask = async () => {
       await withConcurrency(
-        sections.map((section, i) => async () => {
+        sections.map((final, i) => async () => {
           try {
             const audioUrl = await generateSpeech(
-              `${section.title}. ${section.body}`,
+              `${final.draft.title}. ${final.draft.body}`,
               textContentIds[i],
             );
             await updateCourseContent(courseId, textContentIds[i], {
               metadata: JSON.stringify({
-                outlineSection: outline.sections[i],
+                outlineSection: final.outline,
+                domain: final.draft.domain,
+                qualityScore: final.qualityScore,
+                revisions: final.revisions,
                 audioUrl,
+                ...(final.audioDescription
+                  ? { audioDescription: final.audioDescription }
+                  : {}),
               }),
             });
           } catch (err) {
@@ -166,89 +252,122 @@ export async function POST(
       );
     };
 
-    const outputModes = ((studentProfile?.outputModes ?? []) as string[]);
+    const outputModes = (studentProfile?.outputModes ?? []) as string[];
 
-    // Visual generation (Imagen 3)
+    // Imagen visuals (deferred from studio)
     const visualTask = async () => {
       if (!outputModes.includes("visual")) return;
       await withConcurrency(
-        sections.map((section, i) => async () => {
+        sections.map((final, i) => async () => {
+          // Only run Imagen if the visual director explicitly asked for it,
+          // OR if no visuals were planned at all (legacy behaviour fallback).
+          const wantsImagen =
+            final.visuals.some(
+              (v: RenderedVisual) => v.spec.kind === "imagen",
+            ) || final.visuals.length === 0;
+          if (!wantsImagen) return;
           try {
             const images = await generateSectionImages(
-              section.title,
-              section.body,
+              final.draft.title,
+              final.draft.body,
               outline.title,
               i,
             );
             if (images.length > 0) {
               await createCourseContent(courseId, {
                 contentType: "VISUAL",
-                contentData: JSON.stringify({ images, sectionTitle: section.title }),
+                contentData: JSON.stringify({
+                  images,
+                  sectionTitle: final.draft.title,
+                }),
                 metadata: JSON.stringify({ sectionIndex: i }),
                 orderIndex: i,
               });
             }
           } catch (err) {
-            console.error(`[generate] Visual generation failed for section ${i}:`, err);
+            console.error(
+              `[generate] Visual generation failed for section ${i}:`,
+              err,
+            );
           }
         }),
         2,
       );
     };
 
-    // Video generation (Veo 3.1 Fast)
+    // Veo videos + captions
     const videoTask = async () => {
       if (!outputModes.includes("video")) return;
       await withConcurrency(
-        sections.map((section, i) => async () => {
+        sections.map((final, i) => async () => {
           try {
             const videoUrl = await generateSectionVideo(
-              section.title,
-              section.summary,
+              final.draft.title,
+              final.draft.summary,
               outline.title,
               i,
             );
+
+            let captions = "";
+            try {
+              captions = await generateCaptions(
+                `${final.draft.title}. ${final.draft.body}`,
+                30,
+              );
+            } catch (err) {
+              console.error(
+                `[generate] Caption generation failed for section ${i}:`,
+                err,
+              );
+            }
+
             await createCourseContent(courseId, {
               contentType: "VIDEO",
-              contentData: JSON.stringify({ videoUrl, sectionTitle: section.title }),
-              metadata: JSON.stringify({ sectionIndex: i }),
+              contentData: JSON.stringify({
+                videoUrl,
+                sectionTitle: final.draft.title,
+              }),
+              metadata: JSON.stringify({
+                sectionIndex: i,
+                ...(captions ? { captions } : {}),
+              }),
               orderIndex: i,
             });
           } catch (err) {
-            console.error(`[generate] Video generation failed for section ${i}:`, err);
+            console.error(
+              `[generate] Video generation failed for section ${i}:`,
+              err,
+            );
           }
         }),
-        1, // Videos are expensive — generate one at a time
+        1,
       );
     };
 
-    // Interactive exercises (Gemini)
+    // Interactive exercises — produced by the assessment-designer agent
     const interactiveTask = async () => {
       if (!outputModes.includes("interactive")) return;
-      await withConcurrency(
-        sections.map((section, i) => async () => {
+      await Promise.allSettled(
+        exercises.map(async (exercise, i) => {
           try {
-            const exercises = await generateInteractiveExercises(
-              section.title,
-              section.body,
-              section.summary,
-            );
             await createCourseContent(courseId, {
               contentType: "INTERACTIVE",
-              contentData: JSON.stringify(exercises),
+              contentData: JSON.stringify(exercise),
               metadata: JSON.stringify({ sectionIndex: i }),
               orderIndex: i,
             });
           } catch (err) {
-            console.error(`[generate] Interactive generation failed for section ${i}:`, err);
+            console.error(
+              `[generate] Interactive persist failed for section ${i}:`,
+              err,
+            );
           }
         }),
-        3,
       );
     };
 
-    // Run all generation tasks (text is already saved; these run in parallel)
     await Promise.allSettled([
+      diagramTask(),
       quizTask(),
       ttsTask(),
       visualTask(),
@@ -258,12 +377,15 @@ export async function POST(
 
     await updateCourse(courseId, { status: "READY" });
 
-    return NextResponse.json({ status: "READY" });
+    console.log(
+      `[generate] complete — avgScore=${qualityReport.averageScore.toFixed(2)} revised=${qualityReport.sectionsRevised}`,
+    );
+
+    return NextResponse.json({ status: "READY", qualityReport });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Generation failed";
     await updateCourse(courseId, { status: "ERROR", generationError: message });
-
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
