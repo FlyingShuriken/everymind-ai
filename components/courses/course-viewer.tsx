@@ -113,8 +113,22 @@ export function CourseViewer({
       >
         <div className="flex flex-col gap-4">
           {textSections.map((content) => {
-            const data: SectionData = JSON.parse(content.contentData);
-            const metadata = JSON.parse(content.metadata || "{}");
+            let data: SectionData;
+            let metadata: Record<string, unknown> = {};
+            try {
+              data = JSON.parse(content.contentData);
+            } catch {
+              return (
+                <article key={content.id} id={`section-${content.id}`} className="rounded-2xl bg-white p-6 scroll-mt-4">
+                  <p className="text-sm text-red-600">This section could not be displayed.</p>
+                </article>
+              );
+            }
+            try {
+              metadata = JSON.parse(content.metadata || "{}");
+            } catch {
+              // use empty metadata
+            }
             const isCompleted = progress[content.id]?.completed ?? false;
 
             return (
@@ -124,6 +138,7 @@ export function CourseViewer({
                 className="rounded-2xl bg-white scroll-mt-4"
               >
                 <details
+                  open={textSections.indexOf(content) === 0}
                   onToggle={(e) => {
                     if (
                       e.currentTarget.open &&
@@ -192,7 +207,7 @@ export function CourseViewer({
                         courseId={courseId}
                         contentId={content.id}
                         transcript={stripMarkdown(data.body)}
-                        cachedUrl={metadata.audioUrl}
+                        cachedUrl={metadata.audioUrl as string | undefined}
                       />
                     </div>
                   </div>
@@ -213,7 +228,7 @@ export function CourseViewer({
         >
           <div className="flex flex-col gap-6">
             {visualContents.map((content) => {
-              const data = JSON.parse(content.contentData) as {
+              let data: {
                 images: Array<{
                   url: string;
                   caption: string;
@@ -222,6 +237,11 @@ export function CourseViewer({
                 }>;
                 sectionTitle: string;
               };
+              try {
+                data = JSON.parse(content.contentData) as typeof data;
+              } catch {
+                return null;
+              }
               return (
                 <section key={content.id} className="rounded-2xl bg-white p-6">
                   <h3 className="mb-4 text-base font-semibold text-[#1A1918]">
@@ -248,10 +268,12 @@ export function CourseViewer({
         >
           <div className="flex flex-col gap-6">
             {videoContents.map((content) => {
-              const data = JSON.parse(content.contentData) as {
-                videoUrl: string;
-                sectionTitle: string;
-              };
+              let data: { videoUrl: string; sectionTitle: string };
+              try {
+                data = JSON.parse(content.contentData) as typeof data;
+              } catch {
+                return null;
+              }
               return (
                 <section key={content.id} className="rounded-2xl bg-white p-6">
                   <h3 className="mb-4 text-base font-semibold text-[#1A1918]">
@@ -278,7 +300,7 @@ export function CourseViewer({
         >
           <div className="flex flex-col gap-6">
             {interactiveContents.map((content) => {
-              const data = JSON.parse(content.contentData) as {
+              let data: {
                 sectionTitle: string;
                 exercises: Array<{
                   type: "fill-in-blank" | "multiple-choice" | "short-answer";
@@ -290,6 +312,11 @@ export function CourseViewer({
                   explanation: string;
                 }>;
               };
+              try {
+                data = JSON.parse(content.contentData) as typeof data;
+              } catch {
+                return null;
+              }
               return (
                 <section key={content.id} className="rounded-2xl bg-white p-6">
                   <h3 className="mb-4 text-base font-semibold text-[#1A1918]">

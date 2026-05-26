@@ -55,6 +55,7 @@ export default function CourseDetailPage() {
   const [loading, setLoading] = useState(true);
   const [showQuiz, setShowQuiz] = useState(false);
   const [progress, setProgress] = useState<ProgressMap>({});
+  const [deleting, setDeleting] = useState(false);
 
   const fetchCourse = useCallback(async () => {
     try {
@@ -125,6 +126,23 @@ export default function CourseDetailPage() {
     },
     [courseId]
   );
+
+  const handleDelete = async () => {
+    if (!confirm("Delete this course? This cannot be undone.")) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/courses/${courseId}`, { method: "DELETE" });
+      if (res.ok) {
+        router.push("/dashboard/courses");
+      } else {
+        toast.error("Failed to delete course");
+        setDeleting(false);
+      }
+    } catch {
+      toast.error("Failed to delete course");
+      setDeleting(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -219,6 +237,13 @@ export default function CourseDetailPage() {
             >
               {cfg.label}
             </span>
+            <button
+              onClick={handleDelete}
+              disabled={deleting}
+              className="rounded-full border border-red-200 px-3.5 py-1.5 text-xs font-medium text-red-500 transition-colors hover:border-red-300 hover:bg-red-50 disabled:opacity-50"
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </button>
           </div>
         </div>
         {course.status === "READY" && (
@@ -260,6 +285,20 @@ export default function CourseDetailPage() {
             onReady={fetchCourse}
             isCreator={course.isCreator}
           />
+          {course.status === "ERROR" && (
+            <div className="mt-3">
+              <p className="text-xs text-red-500">
+                You can delete this course and create a new one with the same materials.
+              </p>
+              <button
+                onClick={handleDelete}
+                disabled={deleting}
+                className="mt-3 rounded-full bg-red-100 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-200 disabled:opacity-50"
+              >
+                {deleting ? "Deleting…" : "Delete this course"}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
