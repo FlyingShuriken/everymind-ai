@@ -136,6 +136,12 @@ export async function POST(
         const quiz = await generateQuiz(
           outline.title,
           sections.map((s) => s.summary),
+          studentProfile
+            ? {
+                disabilities: studentProfile.disabilities as string[],
+                preferences: studentProfile.preferences as string[],
+              }
+            : undefined,
         );
         await createCourseContent(courseId, {
           contentType: "QUIZ",
@@ -237,6 +243,12 @@ export async function POST(
               section.title,
               section.body,
               section.summary,
+              studentProfile
+                ? {
+                    disabilities: studentProfile.disabilities as string[],
+                    preferences: studentProfile.preferences as string[],
+                  }
+                : undefined,
             );
             await createCourseContent(courseId, {
               contentType: "INTERACTIVE",

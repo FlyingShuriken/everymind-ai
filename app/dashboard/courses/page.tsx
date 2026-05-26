@@ -34,6 +34,14 @@ export default function CoursesPage() {
     return matchesQuery && matchesFilter;
   });
 
+  const handleDelete = async (courseId: string, title: string) => {
+    if (!confirm(`Delete "${title}"? This cannot be undone.`)) return;
+    const res = await fetch(`/api/courses/${courseId}`, { method: "DELETE" });
+    if (res.ok) {
+      setCourses((prev) => prev.filter((c) => c.id !== courseId));
+    }
+  };
+
   return (
     <div className="px-14 py-12">
       <div className="mb-8 flex items-center justify-between">
@@ -117,14 +125,28 @@ export default function CoursesPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-3">
           {filtered.map((course) => (
-            <CourseCard
-              key={course.id}
-              id={course.id}
-              title={course.title}
-              description={course.description}
-              status={course.status}
-              createdAt={course.createdAt}
-            />
+            <div key={course.id} className="relative group">
+              <CourseCard
+                id={course.id}
+                title={course.title}
+                description={course.description}
+                status={course.status}
+                createdAt={course.createdAt}
+              />
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleDelete(course.id, course.title);
+                }}
+                className="absolute right-3 top-3 hidden rounded-full bg-white p-1.5 text-[#9C9B99] opacity-0 shadow-sm transition-all group-hover:flex group-hover:opacity-100 hover:text-red-500"
+                aria-label={`Delete ${course.title}`}
+                title="Delete course"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
           ))}
         </div>
       )}

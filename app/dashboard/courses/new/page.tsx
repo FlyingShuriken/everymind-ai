@@ -44,13 +44,12 @@ export default function NewCoursePage() {
 
       const course = await res.json();
 
-      const genRes = await fetch(`/api/courses/${course.id}/generate`, {
+      // Fire-and-forget: do not await generation (it can take 2-5 minutes).
+      // keepalive ensures the request isn't killed when we navigate away.
+      fetch(`/api/courses/${course.id}/generate`, {
         method: "POST",
+        keepalive: true,
       });
-
-      if (!genRes.ok) {
-        console.error("Generation failed");
-      }
 
       router.push(`/dashboard/courses/${course.id}`);
     } catch (err) {

@@ -12,10 +12,40 @@ export interface Quiz {
   questions: QuizQuestion[];
 }
 
+export interface StudentProfileInput {
+  disabilities: string[];
+  preferences: string[];
+}
+
+function buildQuizInstructions(profile: StudentProfileInput): string {
+  const disabilityMap: Record<string, string> = {
+    adhd: "Use short, focused questions (one concept per question, under 20 words). Avoid multi-part questions.",
+    dyslexia: "Use simple sentence structures. Keep question text brief and clear.",
+    deaf: "Do not ask about audio content. Focus on text and visual concepts.",
+    "hard-of-hearing": "Do not ask about audio. Focus on text and visual concepts.",
+    blind: "Do not ask about diagrams or visual descriptions. Focus on conceptual understanding.",
+    "low-vision": "Do not reference visual-only information. Focus on concepts and text.",
+    "autism-spectrum": "Be literal and explicit. Avoid idioms, metaphors, or figurative language.",
+    "cognitive-disability": "Use simple vocabulary. One concrete concept per question. Offer clear, distinct answer choices.",
+  };
+  const lines: string[] = [];
+  for (const d of profile.disabilities) {
+    const inst = disabilityMap[d.toLowerCase()];
+    if (inst) lines.push(inst);
+  }
+  if (lines.length === 0) return "";
+  return "\n\nStudent accessibility requirements:\n" + lines.map((l) => `- ${l}`).join("\n");
+}
+
 export async function generateQuiz(
   courseTitle: string,
   sectionSummaries: string[],
+  studentProfile?: StudentProfileInput,
 ): Promise<Quiz> {
+  const accessibilityInstructions = studentProfile
+    ? buildQuizInstructions(studentProfile)
+    : "";
+
   const response = await genai.models.generateContent({
     model: GEMINI_MODEL,
     contents: [
@@ -46,7 +76,8 @@ Create 5-10 questions. Mix difficulty levels. Keep language clear and accessible
     ],
     config: {
       systemInstruction:
-        "You create educational quiz questions at different cognitive levels: recall, comprehension, and application. Respond with ONLY valid JSON, no markdown fences, no extra text.",
+        "You create educational quiz questions at different cognitive levels: recall, comprehension, and application. Respond with ONLY valid JSON, no markdown fences, no extra text." +
+        accessibilityInstructions,
       responseMimeType: "application/json",
     },
   });

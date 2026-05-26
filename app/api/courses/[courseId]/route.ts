@@ -55,5 +55,5 @@ export async function DELETE(
 
   await deleteCourse(courseId);
 
-  return NextResponse.json({ success: true });
+  return new NextResponse(null, { status: 204 });
 }

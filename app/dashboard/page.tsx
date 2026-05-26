@@ -4,6 +4,9 @@ import Link from "next/link";
 import { getUserByClerkId } from "@/lib/db/users";
 import { getLearningProfile } from "@/lib/db/learning-profiles";
 import { getCoursesByCreator } from "@/lib/db/courses";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Dashboard — EveryMind" };
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -215,7 +218,7 @@ export default async function DashboardPage() {
           <div className="flex items-center gap-10 rounded-2xl bg-white p-8">
             <div className="flex flex-1 flex-col gap-3">
               <span className="w-fit rounded-full bg-[#C8F0D8] px-3 py-1 text-xs font-semibold text-[#2A6B45]">
-                {continueCourse.description?.split(" ").slice(0, 1)[0] ?? "Course"}
+                Ready to study
               </span>
               <h3 className="text-xl font-bold text-[#1A1918]">
                 {continueCourse.title}

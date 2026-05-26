@@ -81,21 +81,22 @@ export async function updateCourse(
 }
 
 export async function deleteCourse(courseId: string): Promise<void> {
-  // Delete subcollections first
-  const contentsSnap = await db
-    .collection("courses")
-    .doc(courseId)
-    .collection("contents")
-    .get();
-  const progressSnap = await db
-    .collection("courses")
-    .doc(courseId)
-    .collection("progress")
-    .get();
+  const courseRef = db.collection("courses").doc(courseId);
 
-  const batch = db.batch();
-  contentsSnap.docs.forEach((d) => batch.delete(d.ref));
-  progressSnap.docs.forEach((d) => batch.delete(d.ref));
-  batch.delete(db.collection("courses").doc(courseId));
-  await batch.commit();
+  const deleteSubcollection = async (name: string) => {
+    let snap = await courseRef.collection(name).limit(400).get();
+    while (!snap.empty) {
+      const batch = db.batch();
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      snap = await courseRef.collection(name).limit(400).get();
+    }
+  };
+
+  await Promise.all([
+    deleteSubcollection("contents"),
+    deleteSubcollection("progress"),
+  ]);
+
+  await courseRef.delete();
 }
