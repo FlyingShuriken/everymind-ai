@@ -55,10 +55,19 @@ function buildStudentContextInstructions(profile: StudentProfileInput): string {
     adhd: "Use very short paragraphs (2–3 sentences max). Add a '## Quick Check' callout after every major concept. Use bullet points liberally.",
     dyslexia:
       "Use short sentences. Break content into small, clearly labeled chunks. Avoid long dense paragraphs.",
+    // Stored as "autism" in Firestore (keep "autism-spectrum" for backwards compat)
+    autism:
+      "Be explicit and literal. Avoid idioms or ambiguous language. Clearly label sections and transitions. Define all implied social/contextual assumptions explicitly.",
     "autism-spectrum":
       "Be explicit and literal. Avoid idioms or ambiguous language. Clearly label sections and transitions.",
+    // Stored as "cognitive" in Firestore (keep "cognitive-disability" for backwards compat)
+    cognitive:
+      "Use simple vocabulary. Define every technical term immediately on first use. Repeat key ideas in the summary. Keep sentences short and direct.",
     "cognitive-disability":
       "Use simple vocabulary. Define every technical term immediately. Repeat key ideas in the summary.",
+    // Motor/physical disability — adapt how exercises are framed
+    motor:
+      "Frame all practice activities as reading or thinking exercises rather than physical tasks. Avoid instructions like 'write out' or 'draw a diagram'.",
   };
 
   const preferenceMap: Record<string, string> = {
