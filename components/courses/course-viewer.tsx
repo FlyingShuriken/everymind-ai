@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -150,7 +150,7 @@ export function CourseViewer({
   contents,
   progress = {},
   onSectionComplete,
-  learnerDisabilities,
+  learnerDisabilities = [],
 }: CourseViewerProps) {
   const disabilities = (learnerDisabilities || []).map((d) => d.toLowerCase());
   const isBlindOrLowVision =
@@ -175,6 +175,26 @@ export function CourseViewer({
   if (interactiveContents.length > 0) availableTabs.push("interactive");
 
   const [activeTab, setActiveTab] = useState<Tab>("text");
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") {
+      nextIdx = (idx + 1) % availableTabs.length;
+    } else if (e.key === "ArrowLeft") {
+      nextIdx = (idx - 1 + availableTabs.length) % availableTabs.length;
+    } else if (e.key === "Home") {
+      nextIdx = 0;
+    } else if (e.key === "End") {
+      nextIdx = availableTabs.length - 1;
+    }
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const nextTab = availableTabs[nextIdx];
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
+    }
+  };
 
   useEffect(() => {
     if (!availableTabs.includes(activeTab)) {
@@ -222,16 +242,21 @@ export function CourseViewer({
           className="mb-5 border-b border-[#E5E4E1]"
         >
           <ul role="tablist" className="flex">
-            {availableTabs.map((tab) => {
+            {availableTabs.map((tab, idx) => {
               const active = activeTab === tab;
               return (
                 <li key={tab} role="presentation">
                   <button
+                    ref={(el) => {
+                      tabRefs.current[tab] = el;
+                    }}
                     role="tab"
                     aria-selected={active}
                     aria-controls={`tab-panel-${tab}`}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => setActiveTab(tab)}
-                    className={`relative flex flex-col items-center px-5 pb-0 pt-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                    className={`relative flex flex-col items-center px-5 pb-0 pt-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D8A5A] ${
                       active
                         ? "font-semibold text-[#1A1918]"
                         : "font-medium text-[#9C9B99] hover:text-[#6D6C6A]"
@@ -286,7 +311,7 @@ export function CourseViewer({
                     }
                   }}
                 >
-                  <summary className="flex cursor-pointer items-center justify-between gap-3 p-6">
+                  <summary className="flex cursor-pointer items-center justify-between gap-3 p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D8A5A] focus-visible:rounded">
                     <span className="text-base font-semibold text-[#1A1918]">
                       {data.title}
                     </span>
@@ -356,7 +381,7 @@ export function CourseViewer({
 
                     {data.keyTerms?.length > 0 && (
                       <details className="mt-4 rounded-xl border border-[#E5E4E1]">
-                        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-[#1A1918]">
+                        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-[#1A1918] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D8A5A] focus-visible:rounded">
                           Key Terms ({data.keyTerms.length})
                         </summary>
                         <dl className="divide-y divide-[#F5F4F1] px-4 pb-3">
