@@ -97,34 +97,42 @@ lib/
     captions.ts                     # WebVTT generation
     tutor.ts                        # streaming tutor reply
     vertex.ts                       # Gemini client singleton
-    parse-json.ts                   # LaTeX-safe AI JSON parser
-    imagen.ts, veo.ts, tts.ts, notebooklm.ts (disabled)
-    course-generator.ts             # legacy single-pipeline (retained, unused)
+    parse-json.ts                   # LaTeX-safe AI JSON parser + safeJsonParse
+    imagen.ts, veo.ts, tts.ts
+    course-generator.ts             # legacy single-pipeline (retained for withConcurrency only)
+  security/
+    rate-limit.ts                   # in-memory token bucket
+    upload-validation.ts            # magic-byte file header check
+  types/
+    disabilities.ts                 # canonical Disability tuple + parser
   db/                               # one file per Firestore collection
     users.ts, courses.ts, course-contents.ts,
     student-profiles.ts, learning-profiles.ts, user-progress.ts
   documents/
     extract.ts                      # PDF + DOCX extraction
+  file-upload.ts                    # shared FILE_UPLOAD_LIMITS + validator
   firebase-admin.ts                 # singleton (db + bucket)
   storage.ts                        # put/get with SSRF allowlist
   env.ts                            # Zod env validation
   validators.ts                     # Zod form schemas
-  constants.ts                      # disability/preference enums
+  constants.ts                      # disability/preference enums (UI labels)
   utils.ts                          # cn(), etc.
 
 tests/
   setup.ts                          # jest-dom + auto-cleanup + env stubs
-  unit/                             # AI agent + utility tests
+  unit/                             # AI agent + utility tests + types
   component/                        # React component tests
 
-.github/workflows/
-  ci.yml                            # typecheck + lint + test
+.github/
+  workflows/ci.yml                  # typecheck + lint + audit + test
+  dependabot.yml                    # weekly grouped updates
 
-middleware.ts                       # Clerk edge auth
+middleware.ts                       # Clerk edge auth + security headers
 next.config.ts
 vitest.config.ts
 eslint.config.mjs
 tsconfig.json
+.nvmrc                              # 20
 ```
 
 ---
@@ -248,16 +256,21 @@ Triggers: push to `main`, PRs targeting `main`.
 ```yaml
 steps:
   - checkout
-  - pnpm/action-setup
-  - node 20 + pnpm cache
+  - pnpm/action-setup (v10)
+  - node-version-file: .nvmrc + pnpm cache
   - pnpm install --frozen-lockfile
   - pnpm tsc --noEmit
   - pnpm lint
+  - pnpm audit --audit-level high  # continue-on-error: true
   - pnpm test --run
 ```
 
 Concurrency: cancels in-progress runs on the same ref.
 Timeout: 15 min.
+
+Dependabot (`.github/dependabot.yml`) runs weekly with grouped PRs: `@types/*`, `eslint*`, `@testing-library/* + vitest`, plus GitHub Actions updates.
+
+Local enforcement: `engines` field in `package.json` requires `node >=20.0.0` + `pnpm >=10.0.0`. `.nvmrc` pins Node 20 for `nvm use`.
 
 ---
 
@@ -280,6 +293,19 @@ The pipeline is fire-and-forget from the client (`keepalive: true`), so the brow
 - **Caption generation:** runs on text (not the audio file), so it's fast — single Gemini call per video.
 
 ---
+
+## Security posture
+
+- **Auth**: Clerk middleware protects all routes except `/`, `/sign-in*`, `/sign-up*`, `/api/webhooks/*`
+- **Authz**: every API route does ownership checks (course.creatorId === user.id)
+- **File upload**: MIME check + 25MB size cap + magic-byte verification (`lib/security/upload-validation.ts`) + UUID filename (no path traversal)
+- **Rate limiting** (`lib/security/rate-limit.ts`): tutor 20/min/user, generate 3/hour/user — in-memory, single-instance-only caveat
+- **Response headers** (middleware): `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- **Tutor history sanitization**: 8 turns, 4K chars/turn, 20K total, role + text validation
+- **Webhook signatures**: Clerk webhooks verified via Svix before any user mutation
+- **Env validation**: Zod schema parses `process.env` at startup; missing keys abort the process
+- **No client-side Firebase**: Firestore + Storage are server-only via Admin SDK
+- **Dependency audit**: `pnpm audit --audit-level high` in CI (continue-on-error during baseline period)
 
 ## Disabled / removed dependencies
 

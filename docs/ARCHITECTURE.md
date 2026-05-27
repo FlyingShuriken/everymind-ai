@@ -268,6 +268,83 @@ The chat panel (`components/courses/tutor-chat.tsx`) reads the stream incrementa
 
 ---
 
+## Security layer (`lib/security/`)
+
+A thin server-side hardening layer applied at request entry points. Not a framework — just two focused utilities.
+
+### Rate limiter (`lib/security/rate-limit.ts`)
+
+In-memory fixed-window token bucket. Buckets keyed by `${bucket}:${userId}`. Probabilistic cleanup on each call sweeps expired entries.
+
+```ts
+checkRateLimit(userId, { bucket, max, windowMs }): {
+  success: boolean;
+  remaining: number;
+  resetAt: number;
+  retryAfterSec?: number;
+}
+```
+
+Current limits:
+
+| Endpoint | Bucket | Limit |
+|---|---|---|
+| `POST /api/courses/[id]/tutor` | `tutor` | 20 req/min/user |
+| `POST /api/courses/[id]/generate` | `generate` | 3 req/hour/user |
+
+Returns `429` with a `Retry-After` header when exceeded. Documented caveat: **not suitable for multi-instance deployments** — each Fluid Compute instance has its own bucket map. Marked for an Upstash Redis swap in the roadmap.
+
+### Upload validation (`lib/security/upload-validation.ts`)
+
+Magic-byte verification on uploaded files. Reads the first 4 bytes and matches against:
+
+- PDF: `25 50 44 46` (`%PDF`)
+- DOCX (zip): `50 4B 03 04` (`PK\x03\x04`)
+
+Wired into `POST /api/upload` after the existing MIME + size checks. Returns `400` with reason if bytes don't match. Combined with the existing UUID-filename strategy in the storage put, this means an attacker can't upload `evil.exe` renamed to `evil.pdf` and bypass content-type checks.
+
+### Security headers (`middleware.ts`)
+
+Applied to every response by the Clerk middleware:
+
+```
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+```
+
+### Tutor history hardening (`/api/courses/[id]/tutor`)
+
+Client-submitted chat history is sanitized at the route layer:
+
+- Max 8 turns retained (oldest dropped)
+- Max 4 000 chars per turn (sliced)
+- Max 20 000 chars total (turns past the budget dropped)
+- Empty / whitespace-only turns rejected
+- Role must be `user` or `model` (anything else dropped)
+
+This prevents history-injection attacks that try to prime the model with fabricated assistant replies.
+
+## Branded `Disability` type (`lib/types/disabilities.ts`)
+
+The canonical source of truth for the 9 supported disability values. A tuple + branded union + runtime guards:
+
+```ts
+export const DISABILITIES = [
+  "adhd", "dyslexia", "deaf", "hard-of-hearing", "blind",
+  "low-vision", "autism", "cognitive", "motor",
+] as const;
+export type Disability = (typeof DISABILITIES)[number];
+
+export function isDisability(value: unknown): value is Disability;
+export function parseDisabilities(values: unknown): Disability[];
+```
+
+`parseDisabilities` is used at every entry point that reads disability data from Firestore or HTTP request bodies. Unknown strings are dropped with a `console.warn` so a corrupted profile doesn't crash the pipeline.
+
+The Studio's local `Disability` union in `lib/ai/studio/types.ts` is a duplicate marked for retirement in the roadmap.
+
 ## Captions (`lib/ai/captions.ts`)
 
 Auto-applied to every Veo-generated video.
@@ -287,14 +364,36 @@ Empty cue response → single-cue fallback covering the full duration.
 
 ## Disability-aware viewer (`components/courses/course-viewer.tsx`)
 
-The viewer accepts an optional `learnerDisabilities: string[]` prop. When `blind` or `low-vision` is included:
+The viewer accepts a `learnerDisabilities: string[]` prop. **The detail page** (`app/dashboard/courses/[courseId]/page.tsx`) fetches the current user's profile via `GET /api/learning-profile` in parallel with course content, then passes the array down. Effects:
 
+When `blind` or `low-vision` is included:
 - `availableTabs` excludes `"visual"` and `"diagrams"`
-- `activeTab` resets to `"text"` if it was on a now-hidden tab
+- `activeTab` resets to `"text"` if it was on a now-hidden tab (via `useEffect` watching `availableTabs`)
 - Inline Mermaid `code` blocks in markdown still render (the structural fallback is the source code in a `<pre>`, so screen readers can still read the relationship)
+- Rendered Mermaid SVGs are injected with a `<title>` element containing the diagram caption so AT announces it as the figure's accessible name
 - The `audioDescription` card is always rendered when present
 
-For deaf/hard-of-hearing: captions are always-on via the `<track default>` element in `video-player.tsx`.
+For deaf / hard-of-hearing: captions are always-on via the `<track default>` element in `video-player.tsx`.
+
+### Tab keyboard navigation
+
+The tablist supports ARIA 1.2 expectations:
+
+- `ArrowRight` / `ArrowLeft` cycle through available tabs (wrap-around)
+- `Home` / `End` jump to first / last
+- Roving `tabIndex` — only the active tab is in the tab order
+- Focus moves with the active tab so the new panel is reachable without further keystrokes
+
+### Tutor focus management (`components/courses/tutor-chat.tsx`)
+
+The slide-out chat panel:
+
+- Captures `document.activeElement` on mount as `previousFocusRef`
+- Auto-focuses the textarea so the user can start typing immediately
+- Traps `Tab` / `Shift+Tab` within the panel via a `keydown` listener that detects when focus would leave and wraps to the other end
+- Restores focus to `previousFocusRef` (typically the "Ask tutor" button) on unmount
+- `Escape` closes the panel
+- Slide-in animation + bouncing typing-indicator dots respect `prefers-reduced-motion` via `motion-reduce:animate-none`
 
 ---
 

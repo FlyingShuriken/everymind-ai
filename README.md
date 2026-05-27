@@ -138,7 +138,7 @@ pnpm typecheck      # tsc --noEmit
 pnpm lint
 ```
 
-37 tests across 8 files cover: AI JSON parsing, studio utilities, captions WebVTT generation, visual-director routing rules (blind hard rule, 2-visual cap), Mermaid/Manim engineer fence stripping, accessibility-editor adaptation, tutor system prompt construction + streaming, TutorChat component (keyboard a11y, ARIA, suggestion chips).
+50 tests across 9 files cover: AI JSON parsing (incl. `safeJsonParse`), branded `Disability` type parsing, studio utilities, captions WebVTT generation, visual-director routing rules (blind hard rule, 2-visual cap), Mermaid/Manim engineer fence stripping, accessibility-editor adaptation, tutor system prompt construction + streaming, TutorChat component (keyboard a11y, ARIA, suggestion chips).
 
 ---
 
@@ -170,7 +170,10 @@ lib/
     captions.ts               # WebVTT generation
     tutor.ts                  # Live tutor streaming
     vertex.ts                 # Gemini client singleton
-    parse-json.ts             # LaTeX-safe AI JSON parser
+    parse-json.ts             # LaTeX-safe AI JSON parser + safeJsonParse
+  security/                   # Rate limiting + magic-byte upload validation
+  types/disabilities.ts       # Branded Disability type + parser
+  file-upload.ts              # Shared upload validator
   db/                         # Firestore CRUD per collection
   storage.ts                  # Cloud Storage helpers
   env.ts                      # Zod-validated env
@@ -187,9 +190,9 @@ tests/
 
 ## Documentation
 
-- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — multi-agent pipeline deep dive
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — multi-agent pipeline, security layer, branded types
 - [`docs/USER_FLOWS.md`](./docs/USER_FLOWS.md) — feature inventory + user journeys per persona
-- [`docs/TECH.md`](./docs/TECH.md) — full tech stack reference
+- [`docs/TECH.md`](./docs/TECH.md) — full tech stack reference + security posture
 - [`docs/ROADMAP.md`](./docs/ROADMAP.md) — what's shipped, what's deferred, what's next
 - [`docs/TESTING.md`](./docs/TESTING.md) — test strategy + CI pipeline
 

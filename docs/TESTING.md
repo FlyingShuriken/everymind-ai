@@ -35,13 +35,14 @@ pnpm lint           # ESLint (also run in CI)
 tests/
   setup.ts                              # bootstrap (jest-dom, cleanup, env stubs)
   unit/
-    parse-json.test.ts                  # AI JSON parser
+    parse-json.test.ts                  # AI JSON parser + safeJsonParse
     studio-utils.test.ts                # withConcurrency, joinSources
     captions.test.ts                    # WebVTT generation
     visual-director.test.ts             # routing rules
     engineers.test.ts                   # Mermaid + Manim fence stripping
     accessibility-editor.test.ts        # disability adaptation
     tutor.test.ts                       # streaming + system prompt
+    disabilities.test.ts                # branded Disability type + parser
   component/
     tutor-chat.test.tsx                 # TutorChat React component
 ```
@@ -54,14 +55,27 @@ tests/
 
 ---
 
-## Test catalog (37 tests)
+## Test catalog (50 tests)
 
-### `parse-json.test.ts` — 5 tests
+### `parse-json.test.ts` — 10 tests
+**`parseAIJson` (5):**
 - Parses plain JSON
 - Strips markdown ` ```json ` fences
 - Handles LaTeX-style invalid escapes (`\alpha`, `\partial`) — keeps backslashes literal
 - Escapes literal newlines inside string values
 - Throws on truly malformed input
+
+**`safeJsonParse` (5):**
+- Parses valid JSON
+- Returns fallback for malformed JSON
+- Returns fallback for null / undefined
+- Returns fallback for empty string
+- Preserves the typed fallback shape (same reference on failure)
+
+### `disabilities.test.ts` — 3 tests
+- `isDisability` accepts canonical values, rejects unknown strings
+- `parseDisabilities` filters arrays of mixed valid + invalid + non-string entries
+- Returns `[]` for non-array input
 
 ### `studio-utils.test.ts` — 5 tests
 - `withConcurrency` runs all tasks and preserves order
@@ -201,10 +215,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm tsc --noEmit
       - run: pnpm lint
+      - run: pnpm audit --audit-level high  # continue-on-error: true
       - run: pnpm test --run
 ```
 
-Concurrency-cancels superseded runs. Fails the PR on typecheck error, lint error, or test failure.
+Concurrency-cancels superseded runs. Fails the PR on typecheck error, lint error, or test failure. `pnpm audit` runs at `audit-level: high` with `continue-on-error: true` — surfaces vulnerable deps in logs without yet gating PRs (planned to tighten).
+
+Node version is sourced from `.nvmrc` (currently `20`). `engines` in `package.json` enforces `node >=20.0.0` + `pnpm >=10.0.0` locally too. Dependabot config (`.github/dependabot.yml`) groups updates weekly: `@types/*`, `eslint*`, `@testing-library/* + vitest`.
 
 ---
 

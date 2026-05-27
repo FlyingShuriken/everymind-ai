@@ -92,17 +92,24 @@ The Course Viewer (`components/courses/course-viewer.tsx`) shows tabs that adapt
 
 ## Flow 3 — Blind learner experience (specific differences)
 
-1. Onboarding: select `blind` in Learning Needs.
+1. Onboarding: select `blind` in Learning Needs. Profile persists to Firestore.
 2. Generate a course on Photosynthesis.
 3. **What the Studio does differently** (vs. a sighted learner):
    - Visual Director short-circuits to `[]` — no Mermaid, no Manim, no Imagen calls made (saves 5–20s + cost per section)
    - Accessibility Editor produces an `audioDescription` field for any visual references it couldn't strip from the body
    - Subject Expert + Tutor system prompts forbid "see the diagram" / "image above" language
-4. **What the viewer does differently:**
-   - Visual + Diagrams tabs are hidden (even if other content types exist on the course)
+4. **What the viewer does differently** (now fully wired — was orphaned in the prior iteration):
+   - Course detail page fetches `GET /api/learning-profile` in parallel with course data
+   - `learnerDisabilities={["blind", ...]}` is passed to `<CourseViewer>`
+   - Visual + Diagrams tabs are hidden entirely (even if other content types exist on the course)
+   - `activeTab` resets to `"text"` if the user was on a now-hidden tab
    - Audio description cards render inside each section
-   - Mermaid inline diagrams fall back to the source-code `<pre>` block, which a screen reader can navigate
-5. **Tutor:** forbidden from visual language by the system prompt.
+   - Mermaid inline diagrams (when present in non-blind courses) inject a `<title>` element so screen readers announce the diagram's caption; on render failure the source-code `<pre>` block is exposed for screen-reader navigation
+5. **Tutor chat:**
+   - System prompt forbids visual language
+   - Focus trap keeps Tab navigation inside the panel
+   - On close, focus returns to the "Ask tutor" button (not lost to document body)
+   - `motion-reduce:animate-none` honors the user's OS-level animation preference
 
 ---
 
@@ -209,37 +216,49 @@ The Course Viewer (`components/courses/course-viewer.tsx`) shows tabs that adapt
 - Empty state with CTA
 
 ### Accessibility infrastructure
-- Skip-nav link
+- Skip-nav link with working `#main-content` target on landing AND dashboard
 - ARIA labels throughout
 - Live regions for status changes
 - Keyboard-navigable wizard with heading focus management
+- Tablist arrow-key / Home / End navigation in CourseViewer (roving tabIndex)
+- Tutor chat focus trap + restore-focus on close
+- Mermaid SVG `<title>` element for screen reader announcement
+- `motion-reduce:animate-none` on tutor slide + typing dots
+- Visible focus rings on `<summary>` elements
 - ESLint `jsx-a11y` rules (label-has-associated-control as error)
 - axe-core dev integration
 
 ### Security
 - Clerk auth on every API route + edge middleware
 - Ownership checks on all course endpoints
-- UUID filenames on uploads
+- UUID filenames on uploads + magic-byte verification (`lib/security/upload-validation.ts`)
 - SSRF allowlist in storage layer (Firebase domains only)
-- `try/catch` around every `JSON.parse` in API + viewer
+- `try/catch` around every `JSON.parse` in API + viewer (also `safeJsonParse` helper for new code)
 - Idempotent Clerk webhook user cascade
 - `sourceMaterials` stripped from course list API response
 - Zod env validation at startup
+- **In-memory rate limiter** — tutor 20/min/user, generate 3/hour/user, returns 429 + `Retry-After`
+- **Security headers** — `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`
+- **Tutor history hardening** — server caps to 8 turns × 4K chars × 20K total
+- **Branded `Disability` type** — `parseDisabilities` drops corrupt values instead of crashing pipelines
 
 ### Testing
-- 37 tests across 8 files (unit + component)
+- 50 tests across 9 files (unit + component, was 37)
 - Vitest + happy-dom + Testing Library
 - AI agent tests with `vi.hoisted` model mocks
-- GitHub Actions CI: typecheck + lint + test on push/PR
+- GitHub Actions CI: typecheck + lint + `pnpm audit` + test on push/PR
+- `.nvmrc` + `engines` for local consistency
+- Dependabot weekly grouped updates
 
 ---
 
 ## Disabled / deferred
 
-- **Podcast generation (NotebookLM)** — disabled at UI + API layer; code retained
+- **Podcast generation (NotebookLM)** — fully deleted (was previously retained "for future re-enablement"). UI still references it as historically disabled.
 - **Manim rendering** — code is generated, rendering pipeline deferred to a sandbox integration
 - **ElevenLabs voice** — currently Gemini TTS; deferred
 - **Whisper transcripts** for uploaded audio sources — deferred
 - **Streaming section-by-section reveal** in viewer (backend produces sequentially but UI waits for READY)
 - **Cross-course memory + spaced review** — deferred
-- **Per-course `learnerDisabilities` prop wiring** from detail page to viewer — prop exists, needs fetch+pass
+- **Multi-instance rate limiting** — current limiter is in-memory; Upstash Redis swap planned
+- **Signed Firebase Storage URLs** — currently `makePublic`; signed-URL refactor planned

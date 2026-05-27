@@ -36,13 +36,15 @@ What's shipped, what's deferred, and what's next.
 - Suggestion chips, markdown rendering, Escape-to-close, ARIA log
 
 ### Viewer enhancements
-- Inline Mermaid diagram rendering
+- Inline Mermaid diagram rendering with `<title>` element injection for screen readers
 - Dedicated Diagrams tab
 - Manim placeholder with collapsible source
 - Audio description cards for blind learners
-- Disability-aware tab filtering (`learnerDisabilities` prop)
+- Disability-aware tab filtering — `learnerDisabilities` end-to-end wired (detail page fetches profile → passes to viewer → hides Visual + Diagrams for blind / low-vision)
 - KaTeX math rendering
 - Section-level TTS audio player
+- Tablist arrow-key / Home / End keyboard navigation
+- Visible focus rings on `<summary>` elements
 
 ### Video accessibility
 - Auto-generated WebVTT captions on every video
@@ -50,11 +52,33 @@ What's shipped, what's deferred, and what's next.
 - "CC" badge indicator
 - `lib/ai/captions.ts` utility
 
+### Tutor chat a11y
+- Focus trap within slide-out panel
+- Restore focus to triggering element on close
+- `motion-reduce:animate-none` on slide-in + typing-indicator dots
+- ARIA log region for streamed replies
+
+### Security
+- In-memory token-bucket rate limiter (`lib/security/rate-limit.ts`)
+  - `/api/courses/[id]/tutor` — 20 req/min/user (with `Retry-After`)
+  - `/api/courses/[id]/generate` — 3 req/hour/user
+- Magic-byte file validation (`lib/security/upload-validation.ts`) — verifies PDF / DOCX-zip headers before storage put
+- Security headers in middleware: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`
+- Tutor history hardening: 8-turn cap, 4K char/turn cap, 20K total cap, empty-text drop
+
+### Code quality + types
+- Branded `Disability` type at `lib/types/disabilities.ts` (canonical source — replaces ad-hoc `string[]`)
+- `safeJsonParse<T>(raw, fallback)` helper in `lib/ai/parse-json.ts`
+- Shared `lib/file-upload.ts` validator (`FILE_UPLOAD_LIMITS`, `validateUploadFiles`)
+- Legacy `lib/ai/notebooklm.ts` + `scripts/test-notebooklm.ts` deleted
+
 ### Tests + CI
-- 37 tests across 8 files (unit + component)
+- 50 tests across 9 files (unit + component, was 37)
+- New: `tests/unit/disabilities.test.ts` + `safeJsonParse` suite in `parse-json.test.ts`
 - Vitest + happy-dom + Testing Library
 - AI agent tests with `vi.hoisted` model mocks
-- GitHub Actions workflow gates `main`
+- GitHub Actions workflow gates `main` (typecheck + lint + `pnpm audit` + test)
+- `.nvmrc`, `engines` in package.json, Dependabot weekly groups (types / eslint / testing)
 
 ---
 
@@ -69,10 +93,6 @@ What's shipped, what's deferred, and what's next.
 ### Streaming UI generation
 - **Status:** Studio produces sections sequentially in the background; UI waits for `READY`
 - **Path:** Stream outline → section 1 → section 2 to UI via SSE; viewer renders progressively. Replace generation status with live section reveal.
-
-### Disability-aware viewer wiring
-- **Status:** `learnerDisabilities` prop exists; not yet wired from course detail page
-- **Path:** Detail page fetches learner profile (or session-bound studentProfile) and passes disabilities to `CourseViewer`. Trivial change — needs the API route to expose the profile.
 
 ### ElevenLabs voices
 - **Status:** Currently Gemini TTS (flat voice)
@@ -138,7 +158,20 @@ What's shipped, what's deferred, and what's next.
 
 ## Architectural debts to retire
 
-1. **`lib/ai/course-generator.ts`** — the legacy single-pipeline generator. Still in tree but unused. Remove once Studio has shipped for 2+ weeks without regression.
-2. **`lib/ai/notebooklm.ts`** — disabled but retained "for future re-enablement." Decide whether podcast is dead or worth reviving as a Voice Director output mode.
-3. **JSON-as-string in Firestore** — all `contentData` / `metadata` fields are stringified JSON. Works fine but loses query-ability. Consider migrating to native maps if querying by `contentData` becomes needed.
-4. **Singleton-via-Proxy** in `vertex.ts` — keeps backward compat but obscures the fact that `genai` is lazy. Worth a one-time refactor to `getGenAI()` everywhere.
+1. **`lib/ai/course-generator.ts`** — the legacy single-pipeline generator, still imported by the generate route for the `withConcurrency` helper. Move that helper to `lib/ai/studio/utils.ts` (already exported there too) and delete the legacy file.
+2. **In-memory rate limiter** (`lib/security/rate-limit.ts`) — works for single-instance deploys; on multi-region or multi-instance Vercel Fluid Compute it will be inconsistent. Swap to `@upstash/ratelimit` + Redis when the platform scales beyond one warm instance.
+3. **JSON-as-string in Firestore** — all `contentData` / `metadata` fields are stringified JSON. Works fine but loses query-ability + a `schemaVersion` field. Consider migrating to native maps if querying by `contentData` becomes needed.
+4. **Studio types' duplicate `Disability` union** (`lib/ai/studio/types.ts`) — the canonical type now lives at `lib/types/disabilities.ts`. Studio's local union should re-export from there.
+5. **Singleton-via-Proxy** in `vertex.ts` — keeps backward compat but obscures the fact that `genai` is lazy. Worth a one-time refactor to `getGenAI()` everywhere.
+6. **File upload form duplication** — `components/courses/new-course-form.tsx` and `upload-form.tsx` still inline their own validation. The shared `lib/file-upload.ts` exists; wire both forms to it and delete the duplicate logic.
+7. **Firebase Storage objects are made public** (`lib/storage.ts`) — return signed URLs with expiry instead of public URLs. Requires updating consumers that hold long-lived `url` fields in Firestore.
+
+## Observability + ops gaps (from DevOps audit)
+
+These are known holes worth a follow-up sprint:
+
+- **No deploy workflow** — relying on Vercel's Git integration. Add a GitHub Actions workflow that creates preview deployments and gates production promotion.
+- **No error tracking** — Studio pipeline failures only log to stdout. Wire Sentry on both server + client.
+- **No coverage thresholds enforced** — `pnpm test:coverage` exists but CI doesn't fail on regression. Add `--coverage.lines 70` to CI once baseline is measured.
+- **No CodeQL** — `pnpm audit` is wired but only at `audit-level: high` and `continue-on-error: true`. Tighten over time.
+- **No pre-commit hooks** — Husky + lint-staged would catch typecheck/lint failures before CI burns a minute.
