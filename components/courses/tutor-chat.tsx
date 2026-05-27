@@ -28,6 +28,8 @@ export function TutorChat({ courseId, courseTitle, onClose }: TutorChatProps) {
   const [streaming, setStreaming] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const suggestions = deriveSuggestions(courseTitle);
 
@@ -38,13 +40,39 @@ export function TutorChat({ courseId, courseTitle, onClose }: TutorChatProps) {
     }
   }, [messages]);
 
-  // Close on Escape
+  // Focus management: save previously focused element on mount, restore on unmount,
+  // and trap Tab navigation within the panel.
   useEffect(() => {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Focus the textarea so users can start typing immediately
+    textareaRef.current?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const focusables = panelRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previousFocusRef.current?.focus();
+    };
   }, [onClose]);
 
   const sendMessage = useCallback(
@@ -140,9 +168,10 @@ export function TutorChat({ courseId, courseTitle, onClose }: TutorChatProps) {
 
   return (
     <aside
+      ref={panelRef}
       role="complementary"
       aria-label="Live tutor chat"
-      className="fixed right-0 top-0 z-50 flex h-screen w-[400px] flex-col border-l border-[#E5E4E1] bg-white shadow-2xl animate-in slide-in-from-right duration-200"
+      className="fixed right-0 top-0 z-50 flex h-screen w-[400px] flex-col border-l border-[#E5E4E1] bg-white shadow-2xl animate-in slide-in-from-right duration-200 motion-reduce:animate-none"
     >
       {/* Header */}
       <header className="flex items-start justify-between gap-2 border-b border-[#E5E4E1] px-5 py-4">
@@ -239,9 +268,9 @@ export function TutorChat({ courseId, courseTitle, onClose }: TutorChatProps) {
                         aria-label="Tutor is typing"
                         className="inline-flex gap-1"
                       >
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#9C9B99] [animation-delay:-0.3s]" />
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#9C9B99] [animation-delay:-0.15s]" />
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#9C9B99]" />
+                        <span className="h-1.5 w-1.5 animate-bounce motion-reduce:animate-none rounded-full bg-[#9C9B99] [animation-delay:-0.3s]" />
+                        <span className="h-1.5 w-1.5 animate-bounce motion-reduce:animate-none rounded-full bg-[#9C9B99] [animation-delay:-0.15s]" />
+                        <span className="h-1.5 w-1.5 animate-bounce motion-reduce:animate-none rounded-full bg-[#9C9B99]" />
                       </span>
                     )
                   ) : (

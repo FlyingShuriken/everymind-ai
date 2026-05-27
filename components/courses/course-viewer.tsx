@@ -66,6 +66,27 @@ async function getMermaid() {
   return mermaid;
 }
 
+function escapeXml(s: string): string {
+  return s.replace(/[<>&"']/g, (c) => {
+    switch (c) {
+      case "<": return "&lt;";
+      case ">": return "&gt;";
+      case "&": return "&amp;";
+      case '"': return "&quot;";
+      case "'": return "&apos;";
+      default: return c;
+    }
+  });
+}
+
+function injectSvgTitle(svg: string, title: string): string {
+  if (!title) return svg;
+  return svg.replace(
+    /<svg([^>]*)>/,
+    `<svg$1><title>${escapeXml(title)}</title>`,
+  );
+}
+
 function MermaidDiagram({
   source,
   caption,
@@ -85,7 +106,8 @@ function MermaidDiagram({
       try {
         const mermaid = await getMermaid();
         const { svg } = await mermaid.render(safeId, source);
-        if (mountedRef.current) setSvg(svg);
+        const titledSvg = injectSvgTitle(svg, caption ?? "Diagram");
+        if (mountedRef.current) setSvg(titledSvg);
       } catch (e) {
         if (mountedRef.current) {
           setError(e instanceof Error ? e.message : "Render failed");
@@ -95,7 +117,7 @@ function MermaidDiagram({
     return () => {
       mountedRef.current = false;
     };
-  }, [source, safeId]);
+  }, [source, safeId, caption]);
 
   if (error) {
     return (
