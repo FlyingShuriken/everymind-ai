@@ -58,12 +58,14 @@ export default function CourseDetailPage() {
   const [progress, setProgress] = useState<ProgressMap>({});
   const [deleting, setDeleting] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
+  const [disabilities, setDisabilities] = useState<string[]>([]);
 
   const fetchCourse = useCallback(async () => {
     try {
-      const [courseRes, progressRes] = await Promise.all([
+      const [courseRes, progressRes, profileRes] = await Promise.all([
         fetch(`/api/courses/${courseId}`),
         fetch(`/api/courses/${courseId}/progress`),
+        fetch(`/api/learning-profile`),
       ]);
       if (!courseRes.ok) {
         router.push("/dashboard/courses");
@@ -74,6 +76,12 @@ export default function CourseDetailPage() {
       if (progressRes.ok) {
         const progressData = await progressRes.json();
         setProgress(progressData);
+      }
+      if (profileRes.ok) {
+        const profileData = await profileRes.json();
+        if (Array.isArray(profileData?.disabilities)) {
+          setDisabilities(profileData.disabilities);
+        }
       }
     } catch {
       toast.error("Failed to load course. Redirecting...");
@@ -336,6 +344,7 @@ export default function CourseDetailPage() {
               contents={course.contents}
               progress={progress}
               onSectionComplete={handleSectionComplete}
+              learnerDisabilities={disabilities}
             />
 
             {/* Quiz section */}
