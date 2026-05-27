@@ -17,6 +17,7 @@ import { generateSectionVideo } from "@/lib/ai/veo";
 import { generateCaptions } from "@/lib/ai/captions";
 import { extractContent, extractPageChunks } from "@/lib/documents/extract";
 import { storageGet } from "@/lib/storage";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 
 export const maxDuration = 300;
 
@@ -39,6 +40,27 @@ export async function POST(
   const course = await getCourse(courseId);
   if (!course || course.creatorId !== user.id) {
     return NextResponse.json({ error: "Course not found" }, { status: 404 });
+  }
+
+  const limit = checkRateLimit(user.id, {
+    bucket: "generate",
+    max: 3,
+    windowMs: 60 * 60_000,
+  });
+  if (!limit.success) {
+    return new NextResponse(
+      JSON.stringify({
+        error: "Rate limit exceeded",
+        retryAfterSec: limit.retryAfterSec,
+      }),
+      {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": String(limit.retryAfterSec ?? 60),
+        },
+      },
+    );
   }
 
   if (course.status !== "DRAFT") {
