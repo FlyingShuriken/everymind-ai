@@ -8,7 +8,7 @@ Rubric (sum, max 10):
 - alignment with learning objective (0–2): does the content teach the stated objective?
 - example density (0–2): concrete examples per key point.
 - scaffolding (0–2): logical progression, prerequisite handling.
-- accessibility (0–2): chunking, headings, no opaque jargon.
+- accessibility (0–2): readable markdown structure, short paragraphs, useful headings, lists/tables/code/equations where appropriate, no opaque jargon.
 
 If score < 7, set needsRevision = true and provide specific actionable feedback.
 
@@ -34,6 +34,8 @@ SECTION BODY:
 ${section.body}
 
 SUMMARY: ${section.summary}
+
+Reject dense output: if the body is mostly one or two long paragraphs, lacks meaningful headings, flattens code/equations/tables into prose, or would be hard to scan on a learning page, score accessibility/scaffolding low and require revision.
 
 Output JSON:
 {

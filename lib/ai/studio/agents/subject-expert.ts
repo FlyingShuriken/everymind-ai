@@ -13,7 +13,15 @@ Universal rules:
 - Ground every claim in the provided source material; no hallucinations.
 - Define technical terms inline on first use. Bold them.
 - Use "explain → example → apply" for each key point.
-- Use ## subheadings to chunk content. Active voice, present tense.
+- Write for screen reading and classroom use, not as an essay block.
+- Use ## subheadings to chunk major ideas and ### subheadings for examples, formulas, code, or checks.
+- Keep paragraphs short: 1–3 sentences, then a blank line. Never produce a dense wall of text.
+- Use bullets for grouped facts and numbered lists for procedures.
+- For code, pseudocode, config, or commands, use fenced code blocks with a language tag.
+- For math, use $inline$ LaTeX for short expressions and $$display$$ LaTeX on its own lines for equations.
+- For comparisons or data, use markdown tables.
+- For process flows or graphs, include a fenced \`\`\`mermaid block only when it clarifies the concept.
+- Active voice, present tense.
 - 500–900 words body length.
 
 Respond with ONLY valid JSON. No markdown fences, no preamble.`;
@@ -52,15 +60,23 @@ ${sourceContext}
 Steps:
 1. Classify the topic's domain: one of math, cs, science, humanities, general.
 2. Plan structure: opening hook → key point 1 (explain/example/apply) → key point 2 → … → synthesis.
-3. Write the markdown body (500–900 words) using the domain-appropriate style above.
+3. Write the markdown body (500–900 words) using the domain-appropriate style above and the readability rules below.
 4. Write a 3–4 sentence summary capturing the essential takeaways.
 5. Extract bolded technical terms with plain-language definitions.
+
+Markdown readability contract:
+- Start with a short 2–3 sentence orientation paragraph.
+- Use a blank line between every paragraph, list, table, code block, equation, and callout.
+- Include at least 3 meaningful headings.
+- Prefer concrete examples over abstract explanation.
+- If the section contains code, use fenced code blocks. If it contains equations, put display equations on separate lines. If it contains a comparison, use a markdown table.
+- Do not flatten all content into one paragraph. Do not escape newline characters except as required by JSON string encoding.
 
 Output JSON:
 {
   "title": "Exact section title",
   "domain": "math|cs|science|humanities|general",
-  "body": "Full markdown content — 500–900 words",
+  "body": "Full readable markdown content — 500–900 words with headings, paragraphs, lists, and code/equations/tables where appropriate",
   "summary": "3–4 sentences",
   "keyTerms": [{ "term": "Term", "definition": "Plain definition, 1–2 sentences." }]
 }`;

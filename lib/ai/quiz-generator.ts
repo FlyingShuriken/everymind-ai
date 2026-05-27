@@ -1,4 +1,4 @@
-import { genai, GEMINI_MODEL } from "./vertex";
+import { generateLLMText } from "./llm";
 import { parseAIJson } from "./parse-json";
 
 export interface QuizQuestion {
@@ -49,14 +49,11 @@ export async function generateQuiz(
     ? buildQuizInstructions(studentProfile)
     : "";
 
-  const response = await genai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `Create a quiz for the course "${courseTitle}" based on these section summaries:
+  const text = await generateLLMText({
+    system:
+      "You create educational quiz questions at different cognitive levels: recall, comprehension, and application. Respond with ONLY valid JSON, no markdown fences, no extra text." +
+      accessibilityInstructions,
+    prompt: `Create a quiz for the course "${courseTitle}" based on these section summaries:
 
 ${sectionSummaries.map((s, i) => `${i + 1}. ${s}`).join("\n")}
 
@@ -73,17 +70,8 @@ Return JSON with this exact structure:
 }
 
 Create 5-10 questions. Mix difficulty levels. Keep language clear and accessible.`,
-          },
-        ],
-      },
-    ],
-    config: {
-      systemInstruction:
-        "You create educational quiz questions at different cognitive levels: recall, comprehension, and application. Respond with ONLY valid JSON, no markdown fences, no extra text." +
-        accessibilityInstructions,
-      responseMimeType: "application/json",
-    },
+    json: true,
   });
 
-  return parseAIJson<Quiz>(response.text!);
+  return parseAIJson<Quiz>(text);
 }

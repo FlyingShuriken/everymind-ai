@@ -1,4 +1,4 @@
-import { genai, GEMINI_MODEL } from "../vertex";
+import { generateLLMText } from "../llm";
 import { parseAIJson } from "../parse-json";
 
 /**
@@ -43,21 +43,16 @@ export async function callJsonModel<T>(args: {
   /** Provide a fallback value for the second pass to use if parsing keeps failing. */
   agentName?: string;
 }): Promise<T> {
-  const model = args.model ?? GEMINI_MODEL;
   const maxOutputTokens = args.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
   const label = args.agentName ?? "callJsonModel";
 
   // Attempt 1 — straight shot.
-  const first = await genai.models.generateContent({
-    model,
-    contents: [{ role: "user", parts: [{ text: args.userPrompt }] }],
-    config: {
-      systemInstruction: args.systemInstruction,
-      responseMimeType: "application/json",
-      maxOutputTokens,
-    },
+  const firstText = await generateLLMText({
+    system: args.systemInstruction,
+    prompt: args.userPrompt,
+    json: true,
+    maxOutputTokens,
   });
-  const firstText = first.text ?? "";
   try {
     return parseAIJson<T>(firstText);
   } catch (err) {
@@ -81,17 +76,14 @@ Re-emit the SAME content as STRICT, COMPLETE, VALID JSON. Do not include any mar
 Original request:
 ${args.userPrompt}`;
 
-  const second = await genai.models.generateContent({
-    model,
-    contents: [{ role: "user", parts: [{ text: correctivePrompt }] }],
-    config: {
-      systemInstruction: args.systemInstruction,
-      responseMimeType: "application/json",
-      maxOutputTokens,
-    },
+  const secondText = await generateLLMText({
+    system: args.systemInstruction,
+    prompt: correctivePrompt,
+    json: true,
+    maxOutputTokens,
   });
   try {
-    return parseAIJson<T>(second.text ?? "");
+    return parseAIJson<T>(secondText);
   } catch (err) {
     console.error(
       `[${label}] JSON parse failed on retry — propagating error`,
@@ -109,15 +101,11 @@ export async function callTextModel(args: {
   model?: string;
   maxOutputTokens?: number;
 }): Promise<string> {
-  const response = await genai.models.generateContent({
-    model: args.model ?? GEMINI_MODEL,
-    contents: [{ role: "user", parts: [{ text: args.userPrompt }] }],
-    config: {
-      systemInstruction: args.systemInstruction,
-      maxOutputTokens: args.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
-    },
+  return generateLLMText({
+    system: args.systemInstruction,
+    prompt: args.userPrompt,
+    maxOutputTokens: args.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
   });
-  return response.text ?? "";
 }
 
 /**

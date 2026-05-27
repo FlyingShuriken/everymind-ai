@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }));
-vi.mock("@/lib/ai/vertex", () => ({
-  genai: { models: { generateContent } },
-  GEMINI_MODEL: "test-model",
+const { generateLLMText } = vi.hoisted(() => ({ generateLLMText: vi.fn() }));
+vi.mock("@/lib/ai/llm", () => ({
+  generateLLMText,
 }));
 
 import { planVisualsForSection } from "@/lib/ai/studio/agents/visual-director";
@@ -21,7 +20,7 @@ const baseProfile = {
 
 describe("visual-director", () => {
   beforeEach(() => {
-    generateContent.mockReset();
+    generateLLMText.mockReset();
   });
 
   it("returns empty array immediately for blind learners (hard rule)", async () => {
@@ -31,12 +30,12 @@ describe("visual-director", () => {
       profile: { ...baseProfile, disabilities: ["blind"] },
     });
     expect(out).toEqual([]);
-    expect(generateContent).not.toHaveBeenCalled();
+    expect(generateLLMText).not.toHaveBeenCalled();
   });
 
   it("caps visuals at 2 per section", async () => {
-    generateContent.mockResolvedValueOnce({
-      text: JSON.stringify({
+    generateLLMText.mockResolvedValueOnce(
+      JSON.stringify({
         visuals: [
           { kind: "mermaid", concept: "flow A", hint: "flowchart" },
           { kind: "mermaid", concept: "flow B", hint: "flowchart" },
@@ -44,7 +43,7 @@ describe("visual-director", () => {
           { kind: "imagen", concept: "photo D" },
         ],
       }),
-    });
+    );
     const out = await planVisualsForSection({
       sectionTitle: "x",
       sectionBody: "body",
@@ -54,14 +53,14 @@ describe("visual-director", () => {
   });
 
   it("filters out kind='none' entries", async () => {
-    generateContent.mockResolvedValueOnce({
-      text: JSON.stringify({
+    generateLLMText.mockResolvedValueOnce(
+      JSON.stringify({
         visuals: [
           { kind: "mermaid", concept: "real" },
           { kind: "none", concept: "skipped" },
         ],
       }),
-    });
+    );
     const out = await planVisualsForSection({
       sectionTitle: "x",
       sectionBody: "body",
@@ -72,9 +71,7 @@ describe("visual-director", () => {
   });
 
   it("returns [] when model returns empty visuals", async () => {
-    generateContent.mockResolvedValueOnce({
-      text: JSON.stringify({ visuals: [] }),
-    });
+    generateLLMText.mockResolvedValueOnce(JSON.stringify({ visuals: [] }));
     const out = await planVisualsForSection({
       sectionTitle: "x",
       sectionBody: "body",

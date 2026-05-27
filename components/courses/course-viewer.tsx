@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  Headphones,
+  ListChecks,
+} from "lucide-react";
 import { AudioPlayer } from "./audio-player";
 import { VisualGallery } from "./visual-gallery";
 import { VideoPlayer } from "./video-player";
 import { InteractiveExercises } from "./interactive-exercises";
+import { LearningMarkdown, MermaidDiagram } from "./learning-markdown";
+import { cn } from "@/lib/utils";
 
 interface SectionData {
   title: string;
@@ -53,114 +59,6 @@ function stripMarkdown(md: string): string {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
 }
 
-let mermaidInitialized = false;
-async function getMermaid() {
-  const mod = await import("mermaid");
-  const mermaid = mod.default;
-  if (!mermaidInitialized) {
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: "default",
-      securityLevel: "strict",
-    });
-    mermaidInitialized = true;
-  }
-  return mermaid;
-}
-
-function escapeXml(s: string): string {
-  return s.replace(/[<>&"']/g, (c) => {
-    switch (c) {
-      case "<": return "&lt;";
-      case ">": return "&gt;";
-      case "&": return "&amp;";
-      case '"': return "&quot;";
-      case "'": return "&apos;";
-      default: return c;
-    }
-  });
-}
-
-function injectSvgTitle(svg: string, title: string): string {
-  if (!title) return svg;
-  return svg.replace(
-    /<svg([^>]*)>/,
-    `<svg$1><title>${escapeXml(title)}</title>`,
-  );
-}
-
-function MermaidDiagram({
-  source,
-  caption,
-}: {
-  source: string;
-  caption?: string;
-}) {
-  const reactId = useId();
-  const safeId = `mermaid-${reactId.replace(/[^a-zA-Z0-9]/g, "")}`;
-  const [svg, setSvg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    (async () => {
-      try {
-        const mermaid = await getMermaid();
-        const { svg } = await mermaid.render(safeId, source);
-        const titledSvg = injectSvgTitle(svg, caption ?? "Diagram");
-        if (mountedRef.current) setSvg(titledSvg);
-      } catch (e) {
-        if (mountedRef.current) {
-          setError(e instanceof Error ? e.message : "Render failed");
-        }
-      }
-    })();
-    return () => {
-      mountedRef.current = false;
-    };
-  }, [source, safeId, caption]);
-
-  if (error) {
-    return (
-      <div
-        role="img"
-        aria-label={caption ? `Diagram: ${caption}` : "Mermaid diagram (render failed)"}
-        className="my-4 rounded-xl border border-[#E5E4E1] bg-[#F5F4F1] p-4"
-      >
-        <p className="mb-2 text-xs font-semibold text-[#9C9B99]">
-          Diagram could not render
-        </p>
-        <pre className="overflow-x-auto whitespace-pre-wrap text-xs text-[#3D3C3A]">
-          {source}
-        </pre>
-      </div>
-    );
-  }
-
-  return (
-    <figure
-      className="my-4 overflow-x-auto rounded-xl border border-[#E5E4E1] bg-white p-4"
-      role="img"
-      aria-label={caption ? `Diagram: ${caption}` : "Mermaid diagram"}
-    >
-      {svg ? (
-        <div
-          className="mermaid-diagram flex justify-center"
-          dangerouslySetInnerHTML={{ __html: svg }}
-        />
-      ) : (
-        <p className="text-xs text-[#9C9B99]">Rendering diagram…</p>
-      )}
-      {caption && (
-        <figcaption className="mt-2 text-center text-xs text-[#6D6C6A]">
-          {caption}
-        </figcaption>
-      )}
-    </figure>
-  );
-}
-
 function safeParse<T>(s: string, fallback: T): T {
   try {
     return JSON.parse(s) as T;
@@ -178,6 +76,10 @@ export function CourseViewer({
   onSectionRegenerated,
 }: CourseViewerProps) {
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+  const [openSectionIds, setOpenSectionIds] = useState<Set<string>>(() => {
+    const firstTextSection = contents.find((c) => c.contentType === "TEXT");
+    return firstTextSection ? new Set([firstTextSection.id]) : new Set();
+  });
 
   const regenerateSection = async (contentId: string) => {
     setRegeneratingId(contentId);
@@ -214,16 +116,25 @@ export function CourseViewer({
     (c) => c.contentType === "INTERACTIVE"
   );
   const diagramContents = contents.filter(
-    (c) => c.contentType === "DIAGRAM"
+    (c) => c.contentType === "DIAGRAM" || c.contentType === "MANIM",
   );
 
-  const availableTabs: Tab[] = ["text"];
-  if (visualContents.length > 0 && !isBlindOrLowVision)
-    availableTabs.push("visual");
-  if (videoContents.length > 0) availableTabs.push("video");
-  if (diagramContents.length > 0 && !isBlindOrLowVision)
-    availableTabs.push("diagrams");
-  if (interactiveContents.length > 0) availableTabs.push("interactive");
+  const availableTabs = useMemo<Tab[]>(() => {
+    const tabs: Tab[] = ["text"];
+    if (visualContents.length > 0 && !isBlindOrLowVision) tabs.push("visual");
+    if (videoContents.length > 0) tabs.push("video");
+    if (diagramContents.length > 0 && !isBlindOrLowVision) {
+      tabs.push("diagrams");
+    }
+    if (interactiveContents.length > 0) tabs.push("interactive");
+    return tabs;
+  }, [
+    diagramContents.length,
+    interactiveContents.length,
+    isBlindOrLowVision,
+    videoContents.length,
+    visualContents.length,
+  ]);
 
   const [activeTab, setActiveTab] = useState<Tab>("text");
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -249,7 +160,6 @@ export function CourseViewer({
 
   useEffect(() => {
     if (!availableTabs.includes(activeTab)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab("text");
     }
   }, [availableTabs, activeTab]);
@@ -269,6 +179,7 @@ export function CourseViewer({
     const parsed = safeParse<{
       kind?: string;
       source?: string;
+      code?: string;
       caption?: string;
       sectionIndex?: number;
     }>(d.contentData, {});
@@ -277,7 +188,7 @@ export function CourseViewer({
     list.push({
       id: d.id,
       kind: parsed.kind ?? "mermaid",
-      source: parsed.source ?? "",
+      source: parsed.source ?? parsed.code ?? "",
       caption: parsed.caption,
       sectionIndex: idx,
     });
@@ -292,7 +203,7 @@ export function CourseViewer({
           aria-label="Course content formats"
           className="mb-5 border-b border-[#E5E4E1]"
         >
-          <ul role="tablist" className="flex">
+          <ul role="tablist" className="flex overflow-x-auto">
             {availableTabs.map((tab, idx) => {
               const active = activeTab === tab;
               return (
@@ -307,7 +218,7 @@ export function CourseViewer({
                     tabIndex={active ? 0 : -1}
                     onClick={() => setActiveTab(tab)}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className={`relative flex flex-col items-center px-5 pb-0 pt-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D8A5A] ${
+                    className={`relative flex flex-shrink-0 flex-col items-center px-5 pb-0 pt-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D8A5A] ${
                       active
                         ? "font-semibold text-[#1A1918]"
                         : "font-medium text-[#9C9B99] hover:text-[#6D6C6A]"
@@ -332,8 +243,8 @@ export function CourseViewer({
         aria-label="Text content"
         hidden={activeTab !== "text"}
       >
-        <div className="flex flex-col gap-4">
-          {textSections.map((content) => {
+        <div className="flex flex-col gap-5">
+          {textSections.map((content, sectionIndex) => {
             const data = safeParse<SectionData>(content.contentData, {
               title: "Untitled",
               body: "",
@@ -344,6 +255,10 @@ export function CourseViewer({
               audioUrl?: string;
               failed?: boolean;
               qualityScore?: number;
+              outlineSection?: {
+                learningObjective?: string;
+                keyPoints?: string[];
+              };
             }>(content.metadata || "{}", {});
             const isCompleted = progress[content.id]?.completed ?? false;
             const isFailed =
@@ -355,32 +270,24 @@ export function CourseViewer({
             return (
               <article
                 key={content.id}
-                className={`rounded-2xl ${
+                id={`section-${content.id}`}
+                className={cn(
+                  "scroll-mt-24 overflow-hidden rounded-2xl border shadow-sm",
                   isFailed
-                    ? "border-2 border-dashed border-red-200 bg-red-50/30"
-                    : "bg-white"
-                }`}
+                    ? "border-dashed border-red-200 bg-red-50/40"
+                    : "border-[#E8E6E1] bg-white",
+                )}
               >
                 {isFailed && (
                   <div
                     role="alert"
-                    className="flex flex-col gap-3 border-b border-red-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 border-b border-red-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                   >
                     <div className="flex items-start gap-3">
-                      <svg
+                      <AlertTriangle
                         aria-hidden="true"
                         className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth={2}
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M12 9v3m0 3h.01M5 19h14a2 2 0 001.732-3l-7-12a2 2 0 00-3.464 0l-7 12A2 2 0 005 19z"
-                        />
-                      </svg>
+                      />
                       <div>
                         <p className="text-sm font-semibold text-red-700">
                           This section failed to generate
@@ -402,9 +309,21 @@ export function CourseViewer({
                   </div>
                 )}
                 <details
+                  className="group"
+                  open={openSectionIds.has(content.id)}
                   onToggle={(e) => {
+                    const isOpen = e.currentTarget.open;
+                    setOpenSectionIds((prev) => {
+                      const next = new Set(prev);
+                      if (isOpen) {
+                        next.add(content.id);
+                      } else {
+                        next.delete(content.id);
+                      }
+                      return next;
+                    });
                     if (
-                      e.currentTarget.open &&
+                      isOpen &&
                       !isCompleted &&
                       !isFailed &&
                       onSectionComplete
@@ -413,94 +332,113 @@ export function CourseViewer({
                     }
                   }}
                 >
-                  <summary className="flex cursor-pointer items-center justify-between gap-3 p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D8A5A] focus-visible:rounded">
-                    <span className="text-base font-semibold text-[#1A1918]">
-                      {data.title}
+                  <summary className="flex cursor-pointer list-none items-start justify-between gap-4 px-5 py-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3D8A5A] sm:px-7 [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0">
+                      <span className="mb-1 block text-xs font-semibold uppercase text-[#6D6C6A]">
+                        Section {sectionIndex + 1}
+                      </span>
+                      <span className="block text-lg font-semibold leading-snug text-[#1A1918]">
+                        {data.title}
+                      </span>
                     </span>
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-shrink-0 items-center gap-2 pt-0.5">
                       {isFailed && (
                         <span
                           aria-label="Generation failed"
-                          className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700"
+                          className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700"
                         >
-                          ⚠ Failed
+                          <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
+                          Failed
                         </span>
                       )}
                       {isCompleted && !isFailed && (
                         <span
                           aria-label="Completed"
-                          className="rounded-full bg-[#C8F0D8] px-2.5 py-0.5 text-xs font-semibold text-[#3D8A5A]"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#C8F0D8] px-2.5 py-1 text-xs font-semibold text-[#2F7650]"
                         >
-                          ✓ Done
+                          <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+                          Done
                         </span>
                       )}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="h-5 w-5 text-[#9C9B99] transition-transform group-open:rotate-180"
+                      />
                     </span>
                   </summary>
 
-                  <div className="px-6 pb-6">
-                    <div className="prose prose-sm max-w-none text-[#3D3C3A]">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkMath]}
-                        rehypePlugins={[rehypeKatex]}
-                        components={{
-                          code(props) {
-                            const { className, children, ...rest } = props as {
-                              className?: string;
-                              children?: React.ReactNode;
-                            };
-                            const match = /language-(\w+)/.exec(className || "");
-                            const lang = match?.[1];
-                            const text = String(children ?? "").replace(
-                              /\n$/,
-                              ""
-                            );
-                            if (lang === "mermaid") {
-                              return <MermaidDiagram source={text} />;
-                            }
-                            return (
-                              <code className={className} {...rest}>
-                                {children}
-                              </code>
-                            );
-                          },
-                        }}
-                      >
-                        {data.body}
-                      </ReactMarkdown>
-                    </div>
+                  <div className="border-t border-[#F0EFEC] px-5 pb-6 pt-5 sm:px-7 sm:pb-7">
+                    {metadata.outlineSection?.learningObjective && (
+                      <div className="mb-6 rounded-lg border border-[#D8EBDD] bg-[#F3FBF5] px-4 py-3">
+                        <p className="mb-1 text-xs font-semibold uppercase text-[#2F7650]">
+                          Learning objective
+                        </p>
+                        <p className="text-sm leading-relaxed text-[#254635]">
+                          {metadata.outlineSection.learningObjective}
+                        </p>
+                      </div>
+                    )}
+
+                    <LearningMarkdown>{data.body}</LearningMarkdown>
+
+                    {metadata.outlineSection?.keyPoints?.length ? (
+                      <div className="mt-6 rounded-lg border border-[#E5E4E1] bg-white px-4 py-3">
+                        <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-[#6D6C6A]">
+                          <ListChecks aria-hidden="true" className="h-4 w-4" />
+                          What this section covers
+                        </p>
+                        <ul className="space-y-1.5 pl-5 text-sm leading-relaxed text-[#3D3C3A]">
+                          {metadata.outlineSection.keyPoints.map((point) => (
+                            <li key={point} className="list-disc pl-1">
+                              {point}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    {data.summary && (
+                      <div className="mt-6 rounded-lg bg-[#F5F4F1] px-4 py-3">
+                        <h3 className="mb-2 text-xs font-semibold uppercase text-[#6D6C6A]">
+                          Summary
+                        </h3>
+                        <LearningMarkdown compact>{data.summary}</LearningMarkdown>
+                      </div>
+                    )}
 
                     {data.audioDescription && (
                       <div
-                        className="mt-4 flex items-start gap-3 rounded-xl border border-[#E5E4E1] bg-[#F5F4F1] px-4 py-3"
+                        className="mt-5 flex items-start gap-3 rounded-lg border border-[#E5E4E1] bg-[#F5F4F1] px-4 py-3"
                         role="note"
                         aria-label="Audio description"
                       >
-                        <span aria-hidden="true" className="text-lg">
-                          🔊
-                        </span>
+                        <Headphones
+                          aria-hidden="true"
+                          className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#3D8A5A]"
+                        />
                         <div>
-                          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#9C9B99]">
+                          <h3 className="mb-1 text-xs font-semibold uppercase text-[#6D6C6A]">
                             Audio description
                           </h3>
-                          <p className="text-sm text-[#3D3C3A]">
+                          <LearningMarkdown compact>
                             {data.audioDescription}
-                          </p>
+                          </LearningMarkdown>
                         </div>
                       </div>
                     )}
 
                     {data.keyTerms?.length > 0 && (
-                      <details className="mt-4 rounded-xl border border-[#E5E4E1]">
-                        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-[#1A1918] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D8A5A] focus-visible:rounded">
-                          Key Terms ({data.keyTerms.length})
+                      <details className="mt-5 rounded-lg border border-[#E5E4E1] bg-white">
+                        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-[#1A1918] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3D8A5A] [&::-webkit-details-marker]:hidden">
+                          Key terms ({data.keyTerms.length})
                         </summary>
                         <dl className="divide-y divide-[#F5F4F1] px-4 pb-3">
                           {data.keyTerms.map((kt) => (
-                            <div key={kt.term} className="py-2">
+                            <div key={kt.term} className="py-3">
                               <dt className="text-sm font-semibold text-[#1A1918]">
                                 {kt.term}
                               </dt>
-                              <dd className="text-sm text-[#6D6C6A]">
+                              <dd className="mt-1 text-sm leading-relaxed text-[#6D6C6A]">
                                 {kt.definition}
                               </dd>
                             </div>
@@ -509,14 +447,7 @@ export function CourseViewer({
                       </details>
                     )}
 
-                    <div className="mt-4 rounded-xl bg-[#F5F4F1] px-4 py-3">
-                      <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#9C9B99]">
-                        Summary
-                      </h3>
-                      <p className="text-sm text-[#3D3C3A]">{data.summary}</p>
-                    </div>
-
-                    <div className="mt-4">
+                    <div className="mt-5">
                       <AudioPlayer
                         courseId={courseId}
                         contentId={content.id}

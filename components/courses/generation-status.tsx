@@ -37,7 +37,7 @@ export function GenerationStatus({
   const [elapsedMinutes, setElapsedMinutes] = useState(0);
   const [gaveUp, setGaveUp] = useState(false);
   const pollFailures = useRef(0);
-  const startedAtRef = useRef<number>(Date.now());
+  const [startedAt] = useState(() => Date.now());
 
   // Cycle through steps while processing for better visual feedback
   useEffect(() => {
@@ -53,18 +53,18 @@ export function GenerationStatus({
   useEffect(() => {
     if (status !== "PROCESSING") return;
     const tick = setInterval(() => {
-      const min = (Date.now() - startedAtRef.current) / 60_000;
+      const min = (Date.now() - startedAt) / 60_000;
       setElapsedMinutes(min);
     }, 5000);
     return () => clearInterval(tick);
-  }, [status]);
+  }, [startedAt, status]);
 
   useEffect(() => {
     if (status !== "PROCESSING" || gaveUp) return;
 
     const interval = setInterval(async () => {
       // Hard cap — stop polling so we don't run forever on a stuck job.
-      const elapsedMin = (Date.now() - startedAtRef.current) / 60_000;
+      const elapsedMin = (Date.now() - startedAt) / 60_000;
       if (elapsedMin >= MAX_POLL_MINUTES) {
         clearInterval(interval);
         setGaveUp(true);
@@ -100,7 +100,7 @@ export function GenerationStatus({
     }, POLL_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [courseId, status, onReady, gaveUp]);
+  }, [courseId, status, onReady, gaveUp, startedAt]);
 
   if (status === "READY") return null;
 

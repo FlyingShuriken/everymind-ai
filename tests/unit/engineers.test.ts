@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }));
-vi.mock("@/lib/ai/vertex", () => ({
-  genai: { models: { generateContent } },
-  GEMINI_MODEL: "test-model",
+const { generateLLMText } = vi.hoisted(() => ({ generateLLMText: vi.fn() }));
+vi.mock("@/lib/ai/llm", () => ({
+  generateLLMText,
 }));
 
 import { renderMermaid } from "@/lib/ai/studio/agents/mermaid-engineer";
@@ -16,12 +15,10 @@ const spec = {
 };
 
 describe("mermaid-engineer", () => {
-  beforeEach(() => generateContent.mockReset());
+  beforeEach(() => generateLLMText.mockReset());
 
   it("strips ```mermaid fences from output", async () => {
-    generateContent.mockResolvedValueOnce({
-      text: "```mermaid\ngraph TD\nA-->B\n```",
-    });
+    generateLLMText.mockResolvedValueOnce("```mermaid\ngraph TD\nA-->B\n```");
     const out = await renderMermaid(spec);
     expect(out.source).toBe("graph TD\nA-->B");
     expect(out.renderStatus).toBe("ready");
@@ -29,27 +26,25 @@ describe("mermaid-engineer", () => {
   });
 
   it("strips generic ``` fences", async () => {
-    generateContent.mockResolvedValueOnce({
-      text: "```\nflowchart LR\nA-->B\n```",
-    });
+    generateLLMText.mockResolvedValueOnce("```\nflowchart LR\nA-->B\n```");
     const out = await renderMermaid(spec);
     expect(out.source).toBe("flowchart LR\nA-->B");
   });
 
   it("passes through unfenced output", async () => {
-    generateContent.mockResolvedValueOnce({ text: "graph TD\nA-->B" });
+    generateLLMText.mockResolvedValueOnce("graph TD\nA-->B");
     const out = await renderMermaid(spec);
     expect(out.source).toBe("graph TD\nA-->B");
   });
 });
 
 describe("manim-engineer", () => {
-  beforeEach(() => generateContent.mockReset());
+  beforeEach(() => generateLLMText.mockReset());
 
   it("strips ```python fences and marks as code-only", async () => {
-    generateContent.mockResolvedValueOnce({
-      text: "```python\nfrom manim import *\n\nclass Demo(Scene):\n    def construct(self):\n        self.play(Write(Text('hi')))\n```",
-    });
+    generateLLMText.mockResolvedValueOnce(
+      "```python\nfrom manim import *\n\nclass Demo(Scene):\n    def construct(self):\n        self.play(Write(Text('hi')))\n```",
+    );
     const out = await renderManim({ ...spec, kind: "manim" });
     expect(out.source?.startsWith("from manim import *")).toBe(true);
     expect(out.source).toContain("class Demo(Scene):");
@@ -57,9 +52,9 @@ describe("manim-engineer", () => {
   });
 
   it("strips ```py fences too", async () => {
-    generateContent.mockResolvedValueOnce({
-      text: "```py\nfrom manim import *\nclass X(Scene):\n    pass\n```",
-    });
+    generateLLMText.mockResolvedValueOnce(
+      "```py\nfrom manim import *\nclass X(Scene):\n    pass\n```",
+    );
     const out = await renderManim({ ...spec, kind: "manim" });
     expect(out.source?.startsWith("from manim import *")).toBe(true);
   });

@@ -7,6 +7,10 @@ const envSchema = z.object({
   GOOGLE_CLOUD_PROJECT: z.string().optional(),
   GOOGLE_CLOUD_PROJECT_NUMBER: z.string().optional(),
   GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
+  LLM_PROVIDER: z.enum(["google", "openai", "openrouter"]).default("google"),
+  LLM_MODEL: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().optional(),
   FIREBASE_SERVICE_ACCOUNT_KEY: z.string().min(1),
   FIREBASE_STORAGE_BUCKET: z.string().min(1),
   NEXT_PUBLIC_NODE_ENV: z

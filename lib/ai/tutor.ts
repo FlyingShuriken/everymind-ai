@@ -1,4 +1,4 @@
-import { genai, GEMINI_MODEL } from "@/lib/ai/vertex";
+import { streamLLMText } from "@/lib/ai/llm";
 
 export type TutorHistoryTurn = {
   role: "user" | "model";
@@ -103,24 +103,15 @@ export async function* streamTutorReply(
     learnerProfile: args.learnerProfile,
   });
 
-  const historyContents = args.history.map((h) => ({
-    role: h.role,
-    parts: [{ text: h.text }],
-  }));
-
-  const contents = [
-    ...historyContents,
-    { role: "user" as const, parts: [{ text: args.userMessage }] },
+  const messages = [
+    ...args.history.map((h) => ({
+      role: h.role === "model" ? ("assistant" as const) : ("user" as const),
+      text: h.text,
+    })),
+    { role: "user" as const, text: args.userMessage },
   ];
 
-  const stream = await genai.models.generateContentStream({
-    model: GEMINI_MODEL,
-    contents,
-    config: { systemInstruction },
-  });
-
-  for await (const chunk of stream) {
-    const text = chunk.text;
-    if (text) yield text;
+  for await (const delta of streamLLMText({ system: systemInstruction, messages })) {
+    yield delta;
   }
 }

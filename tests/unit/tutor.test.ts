@@ -1,17 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { generateContentStream } = vi.hoisted(() => ({
-  generateContentStream: vi.fn(),
+const { streamLLMText } = vi.hoisted(() => ({
+  streamLLMText: vi.fn(),
 }));
-vi.mock("@/lib/ai/vertex", () => ({
-  genai: { models: { generateContentStream } },
-  GEMINI_MODEL: "test-model",
+vi.mock("@/lib/ai/llm", () => ({
+  streamLLMText,
 }));
 
 import { streamTutorReply } from "@/lib/ai/tutor";
 
 async function* fakeStream(chunks: string[]) {
-  for (const c of chunks) yield { text: c };
+  for (const c of chunks) yield c;
 }
 
 const baseArgs = {
@@ -26,47 +25,45 @@ const baseArgs = {
 };
 
 describe("streamTutorReply", () => {
-  beforeEach(() => generateContentStream.mockReset());
+  beforeEach(() => streamLLMText.mockReset());
 
   it("streams text chunks from the model", async () => {
-    generateContentStream.mockResolvedValueOnce(
-      fakeStream(["Mit", "osis ", "is..."]),
-    );
+    streamLLMText.mockReturnValueOnce(fakeStream(["Mit", "osis ", "is..."]));
     const out: string[] = [];
     for await (const chunk of streamTutorReply(baseArgs)) out.push(chunk);
     expect(out.join("")).toBe("Mitosis is...");
   });
 
   it("includes course title and section summaries in the system prompt", async () => {
-    generateContentStream.mockResolvedValueOnce(fakeStream(["ok"]));
+    streamLLMText.mockReturnValueOnce(fakeStream(["ok"]));
     for await (const _ of streamTutorReply(baseArgs)) { void _; }
-    const call = generateContentStream.mock.calls[0][0];
-    expect(call.config.systemInstruction).toContain("Biology 101");
-    expect(call.config.systemInstruction).toContain("Cell structure");
-    expect(call.config.systemInstruction).toContain("Mitosis");
+    const call = streamLLMText.mock.calls[0][0];
+    expect(call.system).toContain("Biology 101");
+    expect(call.system).toContain("Cell structure");
+    expect(call.system).toContain("Mitosis");
   });
 
   it("injects blind-specific accessibility guidance", async () => {
-    generateContentStream.mockResolvedValueOnce(fakeStream(["ok"]));
+    streamLLMText.mockReturnValueOnce(fakeStream(["ok"]));
     const args = {
       ...baseArgs,
       learnerProfile: { disabilities: ["blind"], preferences: [] },
     };
     for await (const _ of streamTutorReply(args)) { void _; }
-    const sys = generateContentStream.mock.calls[0][0].config.systemInstruction;
+    const sys = streamLLMText.mock.calls[0][0].system;
     expect(sys.toLowerCase()).toMatch(/blind/);
     expect(sys.toLowerCase()).toMatch(/visual|see|look/);
   });
 
   it("falls back to friendly default when profile is null", async () => {
-    generateContentStream.mockResolvedValueOnce(fakeStream(["ok"]));
+    streamLLMText.mockReturnValueOnce(fakeStream(["ok"]));
     for await (const _ of streamTutorReply(baseArgs)) { void _; }
-    const sys = generateContentStream.mock.calls[0][0].config.systemInstruction;
+    const sys = streamLLMText.mock.calls[0][0].system;
     expect(sys).toMatch(/No specific accessibility needs/i);
   });
 
   it("converts history into contents and appends the user message last", async () => {
-    generateContentStream.mockResolvedValueOnce(fakeStream(["ok"]));
+    streamLLMText.mockReturnValueOnce(fakeStream(["ok"]));
     const args = {
       ...baseArgs,
       history: [
@@ -75,25 +72,25 @@ describe("streamTutorReply", () => {
       ],
     };
     for await (const _ of streamTutorReply(args)) { void _; }
-    const contents = generateContentStream.mock.calls[0][0].contents;
-    expect(contents).toHaveLength(3);
-    expect(contents[0]).toEqual({
+    const messages = streamLLMText.mock.calls[0][0].messages;
+    expect(messages).toHaveLength(3);
+    expect(messages[0]).toEqual({
       role: "user",
-      parts: [{ text: "earlier q" }],
+      text: "earlier q",
     });
-    expect(contents[2]).toEqual({
+    expect(messages[2]).toEqual({
       role: "user",
-      parts: [{ text: "Explain mitosis again" }],
+      text: "Explain mitosis again",
     });
   });
 
   it("skips chunks with no text", async () => {
     async function* mixed() {
-      yield { text: "hi " };
-      yield { text: undefined };
-      yield { text: "there" };
+      yield "hi ";
+      yield "";
+      yield "there";
     }
-    generateContentStream.mockResolvedValueOnce(mixed());
+    streamLLMText.mockReturnValueOnce(mixed());
     const out: string[] = [];
     for await (const c of streamTutorReply(baseArgs)) out.push(c);
     expect(out.join("")).toBe("hi there");

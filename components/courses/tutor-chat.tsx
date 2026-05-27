@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
 import { toast } from "sonner";
+import { LearningMarkdown } from "./learning-markdown";
 
 type Role = "user" | "model";
 type Message = { role: Role; text: string };
@@ -260,9 +260,7 @@ export function TutorChat({ courseId, courseTitle, onClose }: TutorChatProps) {
                 >
                   {m.role === "model" ? (
                     m.text ? (
-                      <div className="prose prose-sm max-w-none [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0">
-                        <ReactMarkdown>{m.text}</ReactMarkdown>
-                      </div>
+                      <LearningMarkdown compact>{m.text}</LearningMarkdown>
                     ) : (
                       <span
                         aria-label="Tutor is typing"

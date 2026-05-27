@@ -1,4 +1,4 @@
-import { genai, GEMINI_MODEL } from "./vertex";
+import { generateLLMText } from "./llm";
 import { parseAIJson } from "./parse-json";
 
 export type ExerciseType = "fill-in-blank" | "multiple-choice" | "short-answer";
@@ -59,14 +59,12 @@ export async function generateInteractiveExercises(
     ? buildInteractiveInstructions(studentProfile)
     : "";
 
-  const response = await genai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `Create 3 interactive exercises for the course section titled "${sectionTitle}".
+  const text = await generateLLMText({
+    system:
+      "You create engaging educational exercises that test understanding at multiple cognitive levels. All exercises must be grounded in the provided section content." +
+      accessibilityInstructions,
+    json: true,
+    prompt: `Create 3 interactive exercises for the course section titled "${sectionTitle}".
 
 SECTION CONTENT:
 ${sectionBody.slice(0, 5000)}
@@ -107,17 +105,7 @@ Return JSON with this exact structure:
 }
 
 Respond with ONLY valid JSON. No markdown fences, no preamble.`,
-          },
-        ],
-      },
-    ],
-    config: {
-      systemInstruction:
-        "You create engaging educational exercises that test understanding at multiple cognitive levels. All exercises must be grounded in the provided section content." +
-        accessibilityInstructions,
-      responseMimeType: "application/json",
-    },
   });
 
-  return parseAIJson<InteractiveContent>(response.text!);
+  return parseAIJson<InteractiveContent>(text);
 }

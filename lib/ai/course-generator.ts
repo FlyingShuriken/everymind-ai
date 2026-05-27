@@ -1,4 +1,4 @@
-import { genai, GEMINI_MODEL } from "./vertex";
+import { generateLLMText, type ImagePart } from "./llm";
 import { parseAIJson } from "./parse-json";
 import type { PageChunk } from "@/lib/documents/extract";
 
@@ -161,27 +161,19 @@ This section introduces [concept], defined as [exact definition]. It explains th
 
 Now extract pages ${start}–${end}:`;
 
-  const imageParts = chunk.pages.map((dataUrl) => {
-    // dataUrl is like "data:image/png;base64,..."
+  const images: ImagePart[] = chunk.pages.map((dataUrl) => {
     const [header, data] = dataUrl.split(",");
     const mimeType = header.replace("data:", "").replace(";base64", "") as
       | "image/png"
       | "image/jpeg";
-    return { inlineData: { mimeType, data } };
+    return { mimeType, data };
   });
 
-  const response = await genai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: userText }, ...imageParts],
-      },
-    ],
-    config: { systemInstruction: systemPrompt },
+  return generateLLMText({
+    system: systemPrompt,
+    prompt: userText,
+    images,
   });
-
-  return response.text ?? "";
 }
 
 // --- Pass 1b: Collapse chunk summaries into one file-level summary ---
@@ -199,26 +191,13 @@ async function summarizeFile(
     .map((s, i) => `=== CHUNK ${i + 1} OF ${chunkSummaries.length} ===\n${s}`)
     .join("\n\n");
 
-  const response = await genai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `You have received summaries of each section of document ${fileIndex + 1} of ${totalFiles}. Synthesize them into a single comprehensive summary preserving all topics, definitions, formulas, and examples. Maintain document structure (intro → core → conclusion). Use clear ## headings for each major topic.
+  const text = await generateLLMText({
+    system: `You are a senior academic content analyst. You synthesize section-level summaries into one comprehensive document summary that preserves all topics, definitions, formulas, and examples. Your output will be used to generate a course outline.`,
+    prompt: `You have received summaries of each section of document ${fileIndex + 1} of ${totalFiles}. Synthesize them into a single comprehensive summary preserving all topics, definitions, formulas, and examples. Maintain document structure (intro → core → conclusion). Use clear ## headings for each major topic.
 
 ${combined}`,
-          },
-        ],
-      },
-    ],
-    config: {
-      systemInstruction: `You are a senior academic content analyst. You synthesize section-level summaries into one comprehensive document summary that preserves all topics, definitions, formulas, and examples. Your output will be used to generate a course outline.`,
-    },
   });
-
-  return response.text ?? combined;
+  return text || combined;
 }
 
 // --- Pass 2a: Generate outline from summaries ---
@@ -245,14 +224,10 @@ Your outlines must be:
 ${studentProfile ? buildStudentContextInstructions(studentProfile) : ""}
 Respond with ONLY valid JSON. No markdown fences, no preamble, no trailing text.`;
 
-  const response = await genai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `Design a course outline from the following extracted source material.
+  const text = await generateLLMText({
+    system: systemPrompt,
+    json: true,
+    prompt: `Design a course outline from the following extracted source material.
 
 ${combinedContext}
 
@@ -283,17 +258,9 @@ Before finalizing, verify:
 ✓ Learning objectives use measurable verbs, not "understand" or "know"
 ✓ Sections flow from foundational to advanced
 ✓ No major topic from the source is omitted`,
-          },
-        ],
-      },
-    ],
-    config: {
-      systemInstruction: systemPrompt,
-      responseMimeType: "application/json",
-    },
   });
 
-  return parseAIJson<CourseOutline>(response.text!);
+  return parseAIJson<CourseOutline>(text);
 }
 
 // --- Pass 2b: Generate a single section with source context ---
@@ -319,20 +286,20 @@ Your writing principles:
 - Define technical terms immediately on first use, in plain language
 - Use the "explain → example → apply" pattern for every concept: introduce it, show a concrete example, then show how it applies in the real world
 - Active voice, present tense, second-person ("you") where natural
-- Bold key terms on first use; use ## subheadings to chunk content visually
+- Bold key terms on first use; use ## and ### subheadings to chunk content visually
+- Keep paragraphs short: 1–3 sentences, then a blank line. Never produce a dense wall of text.
 - Numbered lists for sequences or steps; bullet lists for non-ordered sets
-- For mathematical expressions, use LaTeX notation(in new line): $inline$ for inline math, $$block$$ for display equations — only when the subject genuinely requires it (math, physics, chemistry, etc.)
+- For code, pseudocode, config, or commands, use fenced code blocks with a language tag
+- For mathematical expressions, use LaTeX notation: $inline$ for short inline math, and $$block$$ on its own lines for display equations — only when the subject genuinely requires it (math, physics, chemistry, etc.)
+- For comparisons or data, use markdown tables
+- For process flows or graphs, include a fenced \`\`\`mermaid block only when it clarifies the concept
 ${studentProfile ? buildStudentContextInstructions(studentProfile) : ""}
 Respond with ONLY valid JSON. No markdown fences, no preamble, no trailing text.`;
 
-  const response = await genai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `Write the full content for the section below. Stay strictly within the source material — do not invent examples or facts not present in it.
+  const text = await generateLLMText({
+    system: systemPrompt,
+    json: true,
+    prompt: `Write the full content for the section below. Stay strictly within the source material — do not invent examples or facts not present in it.
 
 COURSE: ${courseTitle}
 SECTION: ${section.title}
@@ -347,14 +314,14 @@ Think step by step before writing:
 
 Step 1 — Identify which parts of the source material directly support this section's learning objective and key points.
 Step 2 — Plan the section structure: opening hook → key point 1 (explain → example → apply) → key point 2 → … → closing synthesis.
-Step 3 — Write the full body using the planned structure. Every technical term gets bolded and immediately defined. Every abstract concept gets a concrete example from the source. Every subsection gets a ## heading.
+Step 3 — Write the full body using the planned structure. Every technical term gets bolded and immediately defined. Every abstract concept gets a concrete example from the source. Every subsection gets a ## or ### heading. Use blank lines between paragraphs, lists, tables, code blocks, equations, and callouts.
 Step 4 — Write a 3–4 sentence summary that a student could use as a quick reference, capturing the essential takeaway of each key point.
 Step 5 — Extract all technical terms introduced in the body and write plain-language definitions (no jargon in the definition).
 
 Output this JSON (body must be ${sectionWordRange("medium")} words of markdown):
 {
   "title": "Exact section title",
-  "body": "Full markdown content — ## subheadings, **bold key terms**, bullet/numbered lists, ${sectionWordRange("medium")} words",
+  "body": "Full readable markdown content — short paragraphs, ##/### subheadings, **bold key terms**, bullet/numbered lists, and code/equations/tables where appropriate, ${sectionWordRange("medium")} words",
   "summary": "3–4 sentences capturing the essential takeaway of each key point, suitable as a quick reference card",
   "keyTerms": [
     {
@@ -369,17 +336,9 @@ Before finalizing, verify:
 ✓ All bolded terms appear in keyTerms
 ✓ No facts or examples were invented — all are traceable to source material
 ✓ Body is between ${sectionWordRange("medium")} words`,
-          },
-        ],
-      },
-    ],
-    config: {
-      systemInstruction: systemPrompt,
-      responseMimeType: "application/json",
-    },
   });
 
-  return parseAIJson<SectionContent>(response.text!);
+  return parseAIJson<SectionContent>(text);
 }
 
 // --- Public API ---

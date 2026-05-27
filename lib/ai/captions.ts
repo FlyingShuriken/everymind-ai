@@ -1,4 +1,4 @@
-import { genai, GEMINI_MODEL } from "./vertex";
+import { generateLLMText } from "./llm";
 import { parseAIJson } from "./parse-json";
 
 /**
@@ -16,32 +16,20 @@ export async function generateCaptions(
   const trimmed = narrationText.trim();
   if (!trimmed) return "WEBVTT\n\n";
 
-  const response = await genai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `Split the following narration into short caption cues (~3 seconds of speech each, max ~12 words per cue). Preserve meaning and sentence flow; never invent new content.
+  const text = await generateLLMText({
+    system:
+      "You split narration text into short readable caption cues. Respond with ONLY valid JSON.",
+    prompt: `Split the following narration into short caption cues (~3 seconds of speech each, max ~12 words per cue). Preserve meaning and sentence flow; never invent new content.
 
 NARRATION:
 ${trimmed}
 
 Output JSON:
 { "cues": ["cue 1 text", "cue 2 text", ...] }`,
-          },
-        ],
-      },
-    ],
-    config: {
-      systemInstruction:
-        "You split narration text into short readable caption cues. Respond with ONLY valid JSON.",
-      responseMimeType: "application/json",
-    },
+    json: true,
   });
 
-  const { cues } = parseAIJson<{ cues: string[] }>(response.text!);
+  const { cues } = parseAIJson<{ cues: string[] }>(text);
   const safeCues = (cues ?? []).map((c) => c.trim()).filter(Boolean);
   if (safeCues.length === 0) {
     return `WEBVTT\n\n00:00:00.000 --> ${formatTimestamp(Math.max(durationSec, 1))}\n${trimmed.slice(0, 120)}\n`;

@@ -9,6 +9,7 @@ import { CourseViewer } from "@/components/courses/course-viewer";
 import { GenerationStatus } from "@/components/courses/generation-status";
 import { Quiz } from "@/components/courses/quiz";
 import { TutorChat } from "@/components/courses/tutor-chat";
+import { AlertTriangle, ClipboardCheck, MessageCircle } from "lucide-react";
 
 interface Course {
   id: string;
@@ -160,18 +161,18 @@ export default function CourseDetailPage() {
         role="region"
         aria-label="Loading course"
         aria-busy="true"
-        className="px-14 py-10"
+        className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10"
       >
         <Skeleton className="mb-4 h-4 w-32" />
         <Skeleton className="mb-4 h-8 w-2/3" />
         <Skeleton className="mb-8 h-1 w-full" />
-        <div className="flex gap-8">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="flex-1 space-y-4">
             <Skeleton className="h-32 w-full rounded-2xl" />
             <Skeleton className="h-32 w-full rounded-2xl" />
             <Skeleton className="h-32 w-full rounded-2xl" />
           </div>
-          <div className="w-80 space-y-4">
+          <div className="hidden space-y-4 xl:block">
             <Skeleton className="h-48 w-full rounded-2xl" />
             <Skeleton className="h-32 w-full rounded-2xl" />
           </div>
@@ -237,7 +238,7 @@ export default function CourseDetailPage() {
   });
 
   return (
-    <div className="px-14 py-10">
+    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2">
         <Link
@@ -253,10 +254,17 @@ export default function CourseDetailPage() {
       </nav>
 
       {/* Header */}
-      <div className="mb-4 flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-[26px] font-bold text-[#1A1918]">{course.title}</h1>
-          <div className="flex items-center gap-3">
+      <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-balance text-2xl font-bold leading-tight tracking-normal text-[#1A1918] sm:text-[30px]">
+            {course.title}
+          </h1>
+          {course.description && (
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#6D6C6A]">
+              {course.description}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <span
               className={`rounded-full px-3 py-1 text-[11px] font-semibold ${cfg.bg} ${cfg.text}`}
             >
@@ -272,31 +280,19 @@ export default function CourseDetailPage() {
           </div>
         </div>
         {course.status === "READY" && (
-          <div className="flex flex-shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-shrink-0">
             <button
               onClick={() => setTutorOpen(true)}
               className="flex items-center gap-2 rounded-full bg-[#EBF7F0] px-5 py-2.5 text-sm font-semibold text-[#3D8A5A] transition-opacity hover:opacity-80"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7l-3 2.5V12H4a2 2 0 0 1-2-2V4z"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <MessageCircle aria-hidden="true" className="h-4 w-4" />
               Ask tutor
             </button>
             <button
               onClick={() => loadQuiz(false)}
-              className="rounded-full bg-[#1A1918] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-80"
+              className="flex items-center gap-2 rounded-full bg-[#1A1918] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-80"
             >
+              <ClipboardCheck aria-hidden="true" className="h-4 w-4" />
               Take quiz
             </button>
           </div>
@@ -309,20 +305,10 @@ export default function CourseDetailPage() {
           role="alert"
           className="mb-4 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4"
         >
-          <svg
+          <AlertTriangle
             aria-hidden="true"
             className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M12 9v3m0 3h.01M5 19h14a2 2 0 001.732-3l-7-12a2 2 0 00-3.464 0l-7 12A2 2 0 005 19z"
-            />
-          </svg>
+          />
           <div className="flex-1">
             <p className="text-sm font-semibold text-red-700">
               {failedSectionCount === 1
@@ -384,7 +370,7 @@ export default function CourseDetailPage() {
 
       {/* Ready — tabs + content */}
       {course.status === "READY" && (
-        <div className="flex gap-8">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           {/* Left — course content */}
           <div className="min-w-0 flex-1">
             <CourseViewer
@@ -398,7 +384,7 @@ export default function CourseDetailPage() {
 
             {/* Quiz section */}
             {showQuiz && (
-              <div className="mt-10 rounded-2xl bg-white p-6">
+              <div className="mt-10 rounded-2xl border border-[#E8E6E1] bg-white p-5 shadow-sm sm:p-6">
                 <h2 className="mb-4 text-lg font-bold text-[#1A1918]">Quiz</h2>
                 {loadingQuiz ? (
                   <div className="space-y-4" aria-live="polite" aria-busy="true">
@@ -423,10 +409,10 @@ export default function CourseDetailPage() {
           </div>
 
           {/* Right panel */}
-          <aside className="flex w-80 flex-shrink-0 flex-col gap-4">
+          <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-6 xl:self-start">
             {/* TOC */}
             {sectionTitles.length > 0 && (
-              <div className="rounded-2xl bg-white p-5">
+              <div className="rounded-2xl border border-[#E8E6E1] bg-white p-5 shadow-sm">
                 <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-[#9C9B99]">
                   On this page
                 </p>
@@ -450,7 +436,7 @@ export default function CourseDetailPage() {
                         }`}
                       />
                       <span
-                        className={`text-sm ${
+                        className={`min-w-0 text-sm leading-snug ${
                           i === 0
                             ? "font-semibold text-[#3D8A5A]"
                             : "text-[#6D6C6A]"
@@ -490,7 +476,7 @@ export default function CourseDetailPage() {
 
             {/* Key terms */}
             {keyTerms.length > 0 && (
-              <div className="rounded-2xl bg-white p-5">
+              <div className="rounded-2xl border border-[#E8E6E1] bg-white p-5 shadow-sm">
                 <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-[#9C9B99]">
                   Key Terms
                 </p>
