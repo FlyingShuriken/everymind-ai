@@ -82,6 +82,7 @@ export default function HomePage() {
         </div>
       </nav>
 
+      <main id="main-content">
       {/* Hero */}
       <section
         className="flex flex-col items-center justify-center bg-[#F5F4F1] px-8 pb-16 pt-20 text-center"
@@ -182,6 +183,8 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      </main>
 
       {/* Footer */}
       <footer className="flex h-16 items-center justify-between bg-[#F5F4F1] px-16">
