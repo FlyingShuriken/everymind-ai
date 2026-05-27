@@ -159,8 +159,10 @@ export async function POST(
       description: outline.description,
     });
 
-    // Save TEXT sections
-    const textContentIds: string[] = [];
+    // Save TEXT sections — isolate per-section persist failures so one bad
+    // write doesn't abort the rest. `textContentIds` holds either the new
+    // content id or null for failed sections (consumers should skip nulls).
+    const textContentIds: (string | null)[] = [];
     for (let i = 0; i < sections.length; i++) {
       const final = sections[i];
       const contentData = {
@@ -181,13 +183,21 @@ export async function POST(
           ? { audioDescription: final.audioDescription }
           : {}),
       };
-      const content = await createCourseContent(courseId, {
-        contentType: "TEXT",
-        contentData: JSON.stringify(contentData),
-        metadata: JSON.stringify(metadata),
-        orderIndex: i,
-      });
-      textContentIds.push(content.id);
+      try {
+        const content = await createCourseContent(courseId, {
+          contentType: "TEXT",
+          contentData: JSON.stringify(contentData),
+          metadata: JSON.stringify(metadata),
+          orderIndex: i,
+        });
+        textContentIds.push(content.id);
+      } catch (err) {
+        console.error(
+          `[generate] persist failed for section ${i} "${final.draft.title}":`,
+          err,
+        );
+        textContentIds.push(null);
+      }
     }
 
     // Save DIAGRAM / MANIM visuals as their own content rows
@@ -249,12 +259,14 @@ export async function POST(
     const ttsTask = async () => {
       await withConcurrency(
         sections.map((final, i) => async () => {
+          const contentId = textContentIds[i];
+          if (!contentId) return; // section persist failed earlier; skip
           try {
             const audioUrl = await generateSpeech(
               `${final.draft.title}. ${final.draft.body}`,
-              textContentIds[i],
+              contentId,
             );
-            await updateCourseContent(courseId, textContentIds[i], {
+            await updateCourseContent(courseId, contentId, {
               metadata: JSON.stringify({
                 outlineSection: final.outline,
                 domain: final.draft.domain,
@@ -397,10 +409,13 @@ export async function POST(
       interactiveTask(),
     ]);
 
+    // Ship even if some sections failed — the course is still useful for the
+    // rest. The UI can surface a "retry section" affordance based on the
+    // placeholder body the director left behind.
     await updateCourse(courseId, { status: "READY" });
 
     console.log(
-      `[generate] complete — avgScore=${qualityReport.averageScore.toFixed(2)} revised=${qualityReport.sectionsRevised}`,
+      `[generate] complete — avgScore=${qualityReport.averageScore.toFixed(2)} revised=${qualityReport.sectionsRevised} failed=${qualityReport.failedSections}`,
     );
 
     return NextResponse.json({ status: "READY", qualityReport });

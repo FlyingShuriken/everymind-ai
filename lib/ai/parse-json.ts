@@ -18,12 +18,65 @@ export function parseAIJson<T>(raw: string): T {
     const fixed = fixAIJson(text);
     try {
       return JSON.parse(fixed) as T;
-    } catch (e) {
-      // Truncate raw output in logs to avoid leaking large model responses
-      console.error("Failed to parse AI JSON. Preview:", raw.slice(0, 500));
-      throw e;
+    } catch {
+      // Last-ditch: try to close a truncated response (e.g., Gemini cut off
+      // mid-string due to max output tokens). Salvages a partial section
+      // rather than losing the entire generation.
+      const repaired = repairTruncatedJson(fixed);
+      try {
+        return JSON.parse(repaired) as T;
+      } catch (e) {
+        console.error("Failed to parse AI JSON. Preview:", raw.slice(0, 500));
+        throw e;
+      }
     }
   }
+}
+
+/**
+ * Best-effort closure of a truncated JSON document.
+ * Walks the string tracking string/object/array state; on EOF, emits the
+ * tokens needed to make the document syntactically valid. Useful when a
+ * model hits its output-token cap mid-response.
+ */
+function repairTruncatedJson(text: string): string {
+  let inString = false;
+  let escaped = false;
+  const stack: Array<"{" | "["> = [];
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === "{" || ch === "[") stack.push(ch);
+    else if (ch === "}" && stack[stack.length - 1] === "{") stack.pop();
+    else if (ch === "]" && stack[stack.length - 1] === "[") stack.pop();
+  }
+
+  let out = text;
+  // Drop a trailing comma that would be illegal once we close the container.
+  out = out.replace(/,\s*$/, "");
+  if (inString) out += '"';
+  // If we ended on a key with no value, drop back to last comma or open brace.
+  // Cheap heuristic: if we just closed a string but no `:` followed yet, append null.
+  if (/"\s*$/.test(out) && !/:\s*"[^"]*"\s*$/.test(out)) {
+    // Looks like a value-string we just closed; OK. Skip.
+  }
+  while (stack.length) {
+    out += stack.pop() === "{" ? "}" : "]";
+  }
+  return out;
 }
 
 /**

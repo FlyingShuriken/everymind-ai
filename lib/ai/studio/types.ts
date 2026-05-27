@@ -119,6 +119,8 @@ export interface QualityReport {
   averageScore: number;
   sectionsRevised: number;
   factCheckIssues: number;
+  /** Sections whose Subject-Matter Expert call hard-failed even after retry. */
+  failedSections: number;
 }
 
 export interface StudioOutput {

@@ -28,6 +28,27 @@ describe("parseAIJson", () => {
   it("throws on truly malformed JSON", () => {
     expect(() => parseAIJson("not json at all }}")).toThrow();
   });
+
+  it("repairs a response truncated mid-string", () => {
+    // Simulates a Gemini response cut off mid-body by maxOutputTokens.
+    const truncated = '{"title":"x","body":"this got cut off mid';
+    const out = parseAIJson<{ title: string; body: string }>(truncated);
+    expect(out.title).toBe("x");
+    expect(out.body).toContain("this got cut off mid");
+  });
+
+  it("repairs a response truncated mid-object", () => {
+    const truncated = '{"a":1,"b":{"c":2';
+    const out = parseAIJson<{ a: number; b: { c: number } }>(truncated);
+    expect(out.a).toBe(1);
+    expect(out.b.c).toBe(2);
+  });
+
+  it("repairs a response truncated mid-array", () => {
+    const truncated = '{"items":[1,2,3';
+    const out = parseAIJson<{ items: number[] }>(truncated);
+    expect(out.items).toEqual([1, 2, 3]);
+  });
 });
 
 describe("safeJsonParse", () => {
