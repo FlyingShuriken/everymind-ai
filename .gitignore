@@ -42,4 +42,5 @@ next-env.d.ts
 
 /lib/generated/prisma
 /public/uploads
-/docs
+/docs/*.pdf
+/docs/*.pen
