@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { parseAIJson } from "@/lib/ai/parse-json";
+import { describe, expect, it } from "vitest";
+import { parseAIJson, safeJsonParse } from "@/lib/ai/parse-json";
 
 describe("parseAIJson", () => {
   it("parses plain JSON", () => {
@@ -27,5 +27,37 @@ describe("parseAIJson", () => {
 
   it("throws on truly malformed JSON", () => {
     expect(() => parseAIJson("not json at all }}")).toThrow();
+  });
+});
+
+describe("safeJsonParse", () => {
+  it("parses valid JSON", () => {
+    expect(safeJsonParse<{ a: number }>('{"a":1}', { a: 0 })).toEqual({ a: 1 });
+    expect(safeJsonParse<number[]>("[1,2,3]", [])).toEqual([1, 2, 3]);
+    expect(safeJsonParse<string>('"hello"', "")).toBe("hello");
+  });
+
+  it("returns fallback for malformed JSON", () => {
+    expect(safeJsonParse<{ a: number }>("{not json", { a: 0 })).toEqual({
+      a: 0,
+    });
+    expect(safeJsonParse<number[]>("[1,2,", [])).toEqual([]);
+  });
+
+  it("returns fallback for null/undefined", () => {
+    expect(safeJsonParse<string[]>(null, ["fallback"])).toEqual(["fallback"]);
+    expect(safeJsonParse<string[]>(undefined, ["fallback"])).toEqual([
+      "fallback",
+    ]);
+  });
+
+  it("returns fallback for empty string", () => {
+    expect(safeJsonParse<Record<string, unknown>>("", {})).toEqual({});
+  });
+
+  it("preserves the typed fallback shape", () => {
+    const fallback = { items: [] as string[] };
+    const out = safeJsonParse<typeof fallback>("garbage", fallback);
+    expect(out).toBe(fallback);
   });
 });
