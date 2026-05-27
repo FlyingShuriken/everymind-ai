@@ -30,6 +30,8 @@ interface CourseViewerProps {
   progress?: Record<string, { completed: boolean }>;
   onSectionComplete?: (contentId: string) => void;
   learnerDisabilities?: string[];
+  /** Called after a failed section is successfully regenerated. */
+  onSectionRegenerated?: () => void;
 }
 
 type Tab = "text" | "visual" | "video" | "interactive" | "diagrams";
@@ -173,7 +175,34 @@ export function CourseViewer({
   progress = {},
   onSectionComplete,
   learnerDisabilities = [],
+  onSectionRegenerated,
 }: CourseViewerProps) {
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+
+  const regenerateSection = async (contentId: string) => {
+    setRegeneratingId(contentId);
+    try {
+      const res = await fetch(
+        `/api/courses/${courseId}/contents/${contentId}/regenerate`,
+        { method: "POST" },
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(
+          (body as { error?: string }).error ?? `Failed (${res.status})`,
+        );
+      }
+      onSectionRegenerated?.();
+    } catch (err) {
+      // Lazy import of toast so server components don't choke
+      const { toast } = await import("sonner");
+      const msg = err instanceof Error ? err.message : "Regeneration failed";
+      toast.error(msg);
+    } finally {
+      setRegeneratingId(null);
+    }
+  };
+
   const disabilities = (learnerDisabilities || []).map((d) => d.toLowerCase());
   const isBlindOrLowVision =
     disabilities.includes("blind") || disabilities.includes("low-vision");
@@ -311,22 +340,73 @@ export function CourseViewer({
               summary: "",
               keyTerms: [],
             });
-            const metadata = safeParse<{ audioUrl?: string }>(
-              content.metadata || "{}",
-              {}
-            );
+            const metadata = safeParse<{
+              audioUrl?: string;
+              failed?: boolean;
+              qualityScore?: number;
+            }>(content.metadata || "{}", {});
             const isCompleted = progress[content.id]?.completed ?? false;
+            const isFailed =
+              metadata.failed === true ||
+              (typeof metadata.qualityScore === "number" &&
+                metadata.qualityScore === 0);
+            const isRegenerating = regeneratingId === content.id;
 
             return (
               <article
                 key={content.id}
-                className="rounded-2xl bg-white"
+                className={`rounded-2xl ${
+                  isFailed
+                    ? "border-2 border-dashed border-red-200 bg-red-50/30"
+                    : "bg-white"
+                }`}
               >
+                {isFailed && (
+                  <div
+                    role="alert"
+                    className="flex flex-col gap-3 border-b border-red-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-start gap-3">
+                      <svg
+                        aria-hidden="true"
+                        className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M12 9v3m0 3h.01M5 19h14a2 2 0 001.732-3l-7-12a2 2 0 00-3.464 0l-7 12A2 2 0 005 19z"
+                        />
+                      </svg>
+                      <div>
+                        <p className="text-sm font-semibold text-red-700">
+                          This section failed to generate
+                        </p>
+                        <p className="mt-0.5 text-xs text-red-600">
+                          The AI returned an unparseable response. The
+                          learning objective is preserved — retry to try again.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => regenerateSection(content.id)}
+                      disabled={isRegenerating}
+                      className="flex-shrink-0 rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {isRegenerating ? "Regenerating…" : "Regenerate section"}
+                    </button>
+                  </div>
+                )}
                 <details
                   onToggle={(e) => {
                     if (
                       e.currentTarget.open &&
                       !isCompleted &&
+                      !isFailed &&
                       onSectionComplete
                     ) {
                       onSectionComplete(content.id);
@@ -338,7 +418,15 @@ export function CourseViewer({
                       {data.title}
                     </span>
                     <span className="flex items-center gap-2">
-                      {isCompleted && (
+                      {isFailed && (
+                        <span
+                          aria-label="Generation failed"
+                          className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700"
+                        >
+                          ⚠ Failed
+                        </span>
+                      )}
+                      {isCompleted && !isFailed && (
                         <span
                           aria-label="Completed"
                           className="rounded-full bg-[#C8F0D8] px-2.5 py-0.5 text-xs font-semibold text-[#3D8A5A]"

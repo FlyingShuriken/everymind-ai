@@ -179,6 +179,9 @@ export async function POST(
         domain: final.draft.domain,
         qualityScore: final.qualityScore,
         revisions: final.revisions,
+        // qualityScore === 0 is the director's marker for hard subject-expert
+        // failure. The UI uses this flag to render a "Regenerate" button.
+        failed: final.qualityScore === 0,
         ...(final.audioDescription
           ? { audioDescription: final.audioDescription }
           : {}),
@@ -272,6 +275,7 @@ export async function POST(
                 domain: final.draft.domain,
                 qualityScore: final.qualityScore,
                 revisions: final.revisions,
+                failed: final.qualityScore === 0,
                 audioUrl,
                 ...(final.audioDescription
                   ? { audioDescription: final.audioDescription }

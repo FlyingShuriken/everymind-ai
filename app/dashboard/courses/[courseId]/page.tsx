@@ -190,6 +190,21 @@ export default function CourseDetailPage() {
   const progressPercent =
     totalSections > 0 ? Math.round((completedCount / totalSections) * 100) : 0;
 
+  // Count sections whose AI generation failed (director set qualityScore=0
+  // and stamped metadata.failed). Surface a banner so the user can find and
+  // retry them.
+  const failedSectionCount = textSections.filter((c) => {
+    try {
+      const m = JSON.parse(c.metadata || "{}") as {
+        failed?: boolean;
+        qualityScore?: number;
+      };
+      return m.failed === true || m.qualityScore === 0;
+    } catch {
+      return false;
+    }
+  }).length;
+
   const cfg = STATUS_CONFIG[course.status] ?? STATUS_CONFIG.DRAFT;
 
   // Collect key terms from all sections, deduplicated, up to 8
@@ -288,6 +303,39 @@ export default function CourseDetailPage() {
         )}
       </div>
 
+      {/* Failed-sections banner */}
+      {course.status === "READY" && failedSectionCount > 0 && (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4"
+        >
+          <svg
+            aria-hidden="true"
+            className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-500"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 9v3m0 3h.01M5 19h14a2 2 0 001.732-3l-7-12a2 2 0 00-3.464 0l-7 12A2 2 0 005 19z"
+            />
+          </svg>
+          <div className="flex-1">
+            <p className="text-sm font-semibold text-red-700">
+              {failedSectionCount === 1
+                ? "1 section failed to generate"
+                : `${failedSectionCount} sections failed to generate`}
+            </p>
+            <p className="mt-0.5 text-xs text-red-600">
+              Scroll down to find sections marked “Failed” and click “Regenerate section” to retry.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Progress bar */}
       {course.status === "READY" && totalSections > 0 && (
         <div className="mb-5 flex flex-col gap-1.5">
@@ -345,6 +393,7 @@ export default function CourseDetailPage() {
               progress={progress}
               onSectionComplete={handleSectionComplete}
               learnerDisabilities={disabilities}
+              onSectionRegenerated={fetchCourse}
             />
 
             {/* Quiz section */}
