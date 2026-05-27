@@ -26,7 +26,13 @@ export const genai = new Proxy({} as GoogleGenAI, {
   },
 });
 
-export const GEMINI_MODEL = "gemini-3-flash-preview";
-export const TTS_MODEL = "gemini-2.5-flash-tts";
-export const IMAGEN_MODEL = "imagen-4.0-fast-generate-preview-06-06";
-export const VEO_MODEL = "veo-3.1-fast-generate-001";
+// Model IDs — override via env when newer/cheaper versions are needed.
+// The previous "imagen-4.0-fast-generate-preview-06-06" preview was retired,
+// causing 404s in production. We now default to the stable GA fast model
+// and accept an env override.
+export const GEMINI_MODEL =
+  process.env.NEXT_PUBLIC_GEMINI_MODEL ?? "gemini-3-flash-preview";
+export const TTS_MODEL = process.env.GEMINI_TTS_MODEL ?? "gemini-2.5-flash-tts";
+export const IMAGEN_MODEL =
+  process.env.IMAGEN_MODEL ?? "imagen-3.0-fast-generate-001";
+export const VEO_MODEL = process.env.VEO_MODEL ?? "veo-3.1-fast-generate-001";

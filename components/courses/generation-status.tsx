@@ -17,6 +17,14 @@ const PROCESSING_STEPS = [
   "Generating audio & media",
 ];
 
+const POLL_INTERVAL_MS = 5000;
+// Hard cap on polling — after this many minutes we stop and let the user
+// refresh manually. Generation can take longer than this on heavy course
+// material but if we never get a status change, something is stuck.
+const MAX_POLL_MINUTES = 15;
+// Earlier soft threshold for showing "taking longer than expected"
+const SLOW_POLL_MINUTES = 5;
+
 export function GenerationStatus({
   courseId,
   initialStatus,
@@ -26,7 +34,10 @@ export function GenerationStatus({
   const [status, setStatus] = useState(initialStatus);
   const [error, setError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState(0);
+  const [elapsedMinutes, setElapsedMinutes] = useState(0);
+  const [gaveUp, setGaveUp] = useState(false);
   const pollFailures = useRef(0);
+  const startedAtRef = useRef<number>(Date.now());
 
   // Cycle through steps while processing for better visual feedback
   useEffect(() => {
@@ -37,22 +48,44 @@ export function GenerationStatus({
     return () => clearInterval(stepInterval);
   }, [status]);
 
+  // Track wall-clock elapsed time so we can show "taking longer than
+  // expected" and eventually stop polling.
   useEffect(() => {
     if (status !== "PROCESSING") return;
+    const tick = setInterval(() => {
+      const min = (Date.now() - startedAtRef.current) / 60_000;
+      setElapsedMinutes(min);
+    }, 5000);
+    return () => clearInterval(tick);
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== "PROCESSING" || gaveUp) return;
 
     const interval = setInterval(async () => {
+      // Hard cap — stop polling so we don't run forever on a stuck job.
+      const elapsedMin = (Date.now() - startedAtRef.current) / 60_000;
+      if (elapsedMin >= MAX_POLL_MINUTES) {
+        clearInterval(interval);
+        setGaveUp(true);
+        return;
+      }
       try {
         const res = await fetch(`/api/courses/${courseId}`);
         if (!res.ok) return;
         pollFailures.current = 0;
         const course = await res.json();
-        setStatus(course.status);
         if (course.status === "READY") {
           clearInterval(interval);
+          setStatus("READY");
           onReady();
-        } else if (course.status === "ERROR") {
+          return;
+        }
+        if (course.status === "ERROR") {
           clearInterval(interval);
+          setStatus("ERROR");
           setError(course.generationError || "Generation failed");
+          return;
         }
       } catch {
         pollFailures.current++;
@@ -64,12 +97,14 @@ export function GenerationStatus({
           setError("Connection lost. Please refresh the page.");
         }
       }
-    }, 3000);
+    }, POLL_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [courseId, status, onReady]);
+  }, [courseId, status, onReady, gaveUp]);
 
   if (status === "READY") return null;
+
+  const isSlow = elapsedMinutes >= SLOW_POLL_MINUTES;
 
   return (
     <div>
@@ -105,11 +140,28 @@ export function GenerationStatus({
             </div>
             <div className="flex-1">
               <p className="text-base font-semibold text-[#1A1918]">
-                Generating your personalised course&hellip;
+                {gaveUp
+                  ? "Still working in the background"
+                  : isSlow
+                  ? "Still generating&hellip; this is taking longer than usual"
+                  : "Generating your personalised course…"}
               </p>
               <p className="mt-1 text-sm text-[#9C9B99]">
-                Usually takes 1&ndash;3 minutes. This page will update automatically when ready.
+                {gaveUp
+                  ? "Generation is still running on the server. Refresh this page to check the latest status."
+                  : isSlow
+                  ? `Sections + media for a large course can take 5–10 min. Already ${Math.round(elapsedMinutes)} min in.`
+                  : "Usually takes 1–3 minutes. This page will update automatically when ready."}
               </p>
+              {(isSlow || gaveUp) && (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="mt-3 rounded-full border border-[#E5E4E1] bg-white px-4 py-1.5 text-xs font-medium text-[#1A1918] transition-colors hover:bg-[#F5F4F1]"
+                >
+                  Refresh now
+                </button>
+              )}
               <div className="mt-4 space-y-2">
                 {PROCESSING_STEPS.map((step, i) => {
                   const isDone = i < activeStep;
