@@ -98,3 +98,19 @@ function fixAIJson(text: string): string {
 
   return result;
 }
+
+/**
+ * Parse JSON with a typed fallback. Use for malformed-tolerant client/UI
+ * code where you'd otherwise repeat a `try { JSON.parse(x) } catch { fallback }`.
+ *
+ * Distinct from parseAIJson — this one does NOT attempt to repair AI-style
+ * malformations. It is for trusted-but-defensive parsing of stored JSON strings.
+ */
+export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
