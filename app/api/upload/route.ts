@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { storagePut } from "@/lib/storage";
+import { validateUploadedFile } from "@/lib/security/upload-validation";
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
 const ALLOWED_TYPES = [
@@ -36,7 +37,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const ext = file.name.endsWith(".docx") ? ".docx" : ".pdf";
+  const magic = await validateUploadedFile(file, ["pdf", "docx"]);
+  if (!magic.ok) {
+    return NextResponse.json(
+      { error: `Invalid file: ${magic.reason}` },
+      { status: 400 },
+    );
+  }
+
+  const ext = magic.type === "docx" ? ".docx" : ".pdf";
   const safeFilename = `${userId}/${randomUUID()}${ext}`;
   const result = await storagePut(safeFilename, file, {
     contentType: file.type,
