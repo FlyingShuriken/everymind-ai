@@ -11,6 +11,11 @@ import {
   type TutorLearnerProfile,
   type TutorSection,
 } from "@/lib/ai/tutor";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+
+const MAX_HISTORY_TURNS = 8;
+const MAX_TURN_CHARS = 4000;
+const MAX_TOTAL_HISTORY_CHARS = 20_000;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +48,27 @@ export async function POST(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  const limit = checkRateLimit(user.id, {
+    bucket: "tutor",
+    max: 20,
+    windowMs: 60_000,
+  });
+  if (!limit.success) {
+    return new NextResponse(
+      JSON.stringify({
+        error: "Too many tutor requests. Try again shortly.",
+        retryAfterSec: limit.retryAfterSec,
+      }),
+      {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": String(limit.retryAfterSec ?? 60),
+        },
+      },
+    );
+  }
+
   let body: { history?: TutorHistoryTurn[]; message?: string };
   try {
     body = await request.json();
@@ -54,15 +80,23 @@ export async function POST(
   if (!message) {
     return NextResponse.json({ error: "Message is required" }, { status: 400 });
   }
+  // History hardening: cap turn count, per-turn length, and total bytes.
+  let totalChars = 0;
   const history: TutorHistoryTurn[] = Array.isArray(body.history)
     ? body.history
         .filter(
           (h): h is TutorHistoryTurn =>
             !!h &&
             (h.role === "user" || h.role === "model") &&
-            typeof h.text === "string",
+            typeof h.text === "string" &&
+            h.text.trim().length > 0,
         )
-        .slice(-16)
+        .map((h) => ({ role: h.role, text: h.text.slice(0, MAX_TURN_CHARS) }))
+        .slice(-MAX_HISTORY_TURNS)
+        .filter((h) => {
+          totalChars += h.text.length;
+          return totalChars <= MAX_TOTAL_HISTORY_CHARS;
+        })
     : [];
 
   // Load section summaries (TEXT only)
